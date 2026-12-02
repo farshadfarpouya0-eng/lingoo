@@ -2,24 +2,55 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#e8e3d2">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f8f2">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>Lingorain</title>
   <style>
-    *{box-sizing:border-box}html,body{height:100%;margin:0}
-    body{display:grid;place-items:center;background:#e8e3d2;color:#30463d;font-family:Arial,sans-serif}
-    main{text-align:center;padding:28px}
-    img{width:148px;height:148px;object-fit:contain;border-radius:26px}
-    p{font-size:14px;letter-spacing:.2px}
-    .dot{display:inline-block;width:6px;height:6px;margin:0 3px;border-radius:50%;background:#a88b52;animation:pulse 1s infinite alternate}
-    .dot:nth-child(2){animation-delay:.2s}.dot:nth-child(3){animation-delay:.4s}
-    @keyframes pulse{to{opacity:.25;transform:translateY(-3px)}}
+    :root{color-scheme:light;--green:#063b36;--mint:#78a98a;--cream:#f8f8f2}
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0}
+    body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--cream);color:var(--green);overflow:hidden}
+    .screen{min-height:100%;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 26px calc(28px + env(safe-area-inset-bottom));text-align:center}
+    .brand{width:min(84vw,390px);height:auto;object-fit:contain;display:block;margin:0 auto 30px}
+    .loader{display:flex;align-items:center;gap:8px;justify-content:center;height:22px;margin-bottom:26px}
+    .loader span{width:7px;height:7px;border-radius:50%;background:#7d9d75;animation:bounce .85s infinite ease-in-out}
+    .loader span:nth-child(2){animation-delay:.14s}.loader span:nth-child(3){animation-delay:.28s}
+    @keyframes bounce{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-7px);opacity:1}}
+    .status{font-size:14px;letter-spacing:.03em;color:#56716a;margin:0 0 24px;min-height:22px}
+    .enter{width:min(100%,340px);min-height:56px;border:0;border-radius:16px;background:var(--green);color:white;font-size:16px;font-weight:650;letter-spacing:.01em;box-shadow:0 10px 24px #063b3626;display:none;align-items:center;justify-content:center;gap:12px;cursor:pointer;transition:transform .15s,opacity .15s}
+    .enter:active{transform:scale(.985)}
+    .enter:disabled{opacity:.7}
+    .arrow{font-size:20px;line-height:1}
+    .foot{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));font-size:10px;letter-spacing:.24em;color:#71877b}
+    body.ready .loader{display:none}
+    body.ready .enter{display:flex}
+    body.connecting .enter{display:none}
+    body.connecting .loader{display:flex}
+    @media(min-width:600px){.brand{width:360px}}
   </style>
 </head>
 <body>
-  <main>
-    <img src="/lingorain-logo.png" alt="Lingorain">
-    <p>Connecting to Lingorain <span class="dot"></span><span class="dot"></span><span class="dot"></span></p>
+  <main class="screen">
+    <img class="brand" src="/lingorain-logo.png" alt="Lingorain — Learn, Connect, Grow">
+    <div class="loader" aria-label="Loading"><span></span><span></span><span></span></div>
+    <p class="status" id="status">Preparing your learning space...</p>
+    <button class="enter" id="enter" type="button">Enter Lingorain <span class="arrow">→</span></button>
   </main>
+  <div class="foot">LEARN · CONNECT · GROW</div>
+  <script>
+    const statusText=document.getElementById("status");
+    const enterButton=document.getElementById("enter");
+    const target="https://lingorain.vercel.app";
+    // Let the branded welcome screen settle before offering the user entry.
+    window.setTimeout(()=>{document.body.classList.add("ready");statusText.textContent="Your learning journey starts here.";},1600);
+    enterButton.addEventListener("click",()=>{
+      document.body.classList.remove("ready");
+      document.body.classList.add("connecting");
+      statusText.textContent="Connecting securely to Lingorain...";
+      enterButton.disabled=true;
+      window.location.href=target;
+    });
+  </script>
 </body>
 </html>
