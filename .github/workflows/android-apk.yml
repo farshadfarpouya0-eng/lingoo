@@ -1,0 +1,65 @@
+name: Build Lingorain Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "HTTPS URL of the Lingorain deployment to package"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate app URL
+        shell: bash
+        run: |
+          node -e 'const u=new URL(process.env.APP_URL); if(u.protocol!=="https:") process.exit(1);'
+        env:
+          APP_URL: ${{ inputs.app_url }}
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Install Capacitor toolchain
+        run: npm install --no-save --package-lock=false @capacitor/core @capacitor/android @capacitor/cli @capacitor/splash-screen @capacitor/status-bar
+
+      - name: Generate Android project
+        env:
+          LINGORAIN_APP_URL: ${{ inputs.app_url }}
+        run: |
+          mkdir -p www
+          printf '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>' > www/index.html
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lingorain-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
