@@ -1,34 +1,25 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#143e37"><meta name="mobile-web-app-capable" content="yes">
-<title>Lingorain</title>
-<style>
-:root{color-scheme:light;--green:#143e37;--mint:#75c8b0;--paper:#f4f8f3;--ink:#193b34;--muted:#75877f}
-*{box-sizing:border-box}body{margin:0;background:var(--paper);font-family:Tahoma,"Noto Sans Arabic",sans-serif;color:var(--ink);padding-bottom:92px}
-.top{background:var(--green);color:white;padding:calc(env(safe-area-inset-top) + 22px) 22px 30px;border-radius:0 0 30px 30px}
-.brand{display:flex;align-items:center;gap:11px}.brand img{width:48px;height:48px;border-radius:14px}.brand strong{font-size:19px;letter-spacing:.2px}.brand small{display:block;color:#b9d8cd;font-size:11px;margin-top:4px}
-.greet{margin-top:27px}.greet small{color:#b9d8cd;font-size:13px}.greet h1{font-size:24px;line-height:1.6;margin:8px 0 4px}.greet p{font-size:13px;color:#d4e5df;margin:0}
-.wrap{padding:20px 18px;max-width:620px;margin:auto}.section-title{display:flex;justify-content:space-between;align-items:center;margin:5px 2px 14px}.section-title b{font-size:16px}.section-title span{font-size:11px;color:var(--muted)}
-.hero{background:#e2f1e9;border:1px solid #d4e8dd;border-radius:22px;padding:19px;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:24px}.hero h2{font-size:17px;margin:0 0 8px}.hero p{font-size:12px;line-height:1.8;color:#557168;margin:0 0 13px}.cta{border:0;background:var(--green);color:white;border-radius:12px;padding:11px 16px;font-weight:700;font-size:12px}.hero-mark{width:70px;height:70px;flex-shrink:0;display:grid;place-items:center;background:#fff;border-radius:22px}.hero-mark img{width:56px;height:56px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.tile{background:white;border:1px solid #e6eee8;border-radius:19px;padding:17px 15px;min-height:130px;text-decoration:none;color:inherit;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 5px 18px #163c3010}.tile .ico{width:38px;height:38px;border-radius:12px;background:#e8f4ee;color:var(--green);display:grid;place-items:center;font-size:20px}.tile b{font-size:14px;margin-top:15px}.tile small{font-size:11px;color:var(--muted);margin-top:5px}
-.bottom{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e6eee8;padding:10px 12px calc(env(safe-area-inset-bottom) + 8px);display:grid;grid-template-columns:repeat(4,1fr);z-index:5}.nav{border:0;background:transparent;color:#82948b;font:inherit;font-size:10px;display:flex;align-items:center;flex-direction:column;gap:5px;padding:4px}.nav i{font-style:normal;font-size:20px}.nav.active{color:var(--green);font-weight:bold}
-@media(min-width:600px){.top{padding-left:max(22px,calc((100% - 580px)/2));padding-right:max(22px,calc((100% - 580px)/2))}}
-</style></head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e8e3d2">
+  <title>Lingorain</title>
+  <style>
+    *{box-sizing:border-box}html,body{height:100%;margin:0}
+    body{display:grid;place-items:center;background:#e8e3d2;color:#30463d;font-family:Arial,sans-serif}
+    main{text-align:center;padding:28px}
+    img{width:148px;height:148px;object-fit:contain;border-radius:26px}
+    p{font-size:14px;letter-spacing:.2px}
+    .dot{display:inline-block;width:6px;height:6px;margin:0 3px;border-radius:50%;background:#a88b52;animation:pulse 1s infinite alternate}
+    .dot:nth-child(2){animation-delay:.2s}.dot:nth-child(3){animation-delay:.4s}
+    @keyframes pulse{to{opacity:.25;transform:translateY(-3px)}}
+  </style>
+</head>
 <body>
-<header class="top"><div class="brand"><img src="/lingorain-app-icon.svg" alt="Lingorain"><div><strong>Lingorain</strong><small>یادگیری زبان، با مسیر خودت</small></div></div><div class="greet"><small>به فضای یادگیری خودت خوش اومدی</small><h1>آماده‌ای امروز<br>یه قدم جلوتر بری؟</h1><p>کلاس‌ها، تمرین‌ها و منابع آموزشی‌ات یک‌جا جمع شده‌اند.</p></div></header>
-<main class="wrap">
-<section class="hero"><div><h2>از همین‌جا شروع کن</h2><p>سطحت رو مشخص کن تا مسیر یادگیری مناسب خودت رو پیدا کنی.</p><button class="cta" onclick="go('/assessment/test')">شروع تعیین سطح ←</button></div><div class="hero-mark"><img src="/lingorain-app-icon.svg" alt=""></div></section>
-<div class="section-title"><b>دسترسی سریع</b><span>همه‌چیز برای یادگیری</span></div>
-<section class="grid">
-<a class="tile" href="/dashboard"><span class="ico">▦</span><b>داشبورد من</b><small>برنامه و پیشرفت یادگیری</small></a>
-<a class="tile" href="/classroom"><span class="ico">◉</span><b>کلاس آنلاین</b><small>ورود به کلاس‌های من</small></a>
-<a class="tile" href="/assessment/test"><span class="ico">✎</span><b>آزمون و تعیین سطح</b><small>تمرین و سنجش مهارت</small></a>
-<a class="tile" href="/teachers"><span class="ico">♙</span><b>مدرس‌ها</b><small>پیدا کردن مدرس مناسب</small></a>
-<a class="tile" href="/login"><span class="ico">▣</span><b>ورود به حساب</b><small>دسترسی به حساب کاربری</small></a>
-<a class="tile" href="/register?role=student"><span class="ico">＋</span><b>ثبت‌نام زبان‌آموز</b><small>ساخت حساب جدید</small></a>
-</section></main>
-<nav class="bottom"><button class="nav active" onclick="home()"><i>⌂</i>خانه</button><button class="nav" onclick="go('/dashboard')"><i>▦</i>یادگیری</button><button class="nav" onclick="go('/classroom')"><i>◉</i>کلاس‌ها</button><button class="nav" onclick="go('/login')"><i>♙</i>حساب من</button></nav>
-<script>const BASE='https://lingorain.vercel.app';function go(path){location.href=BASE+path}function home(){location.href='/'}</script>
-</body></html>
+  <main>
+    <img src="/lingorain-logo.png" alt="Lingorain">
+    <p>Connecting to Lingorain <span class="dot"></span><span class="dot"></span><span class="dot"></span></p>
+  </main>
+</body>
+</html>
