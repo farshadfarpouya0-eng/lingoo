@@ -82,7 +82,7 @@ jobs:
           (res/"mipmap-anydpi-v26/ic_launcher_round.xml").write_text(xml)
           PY
 
-      - name: Build debug APK
+      - name: Build debug APK (branded splash and official logo)
         working-directory: android
         run: ./gradlew assembleDebug
 
