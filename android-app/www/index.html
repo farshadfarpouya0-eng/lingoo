@@ -7,50 +7,82 @@
   <meta name="mobile-web-app-capable" content="yes">
   <title>Lingorain</title>
   <style>
-    :root{color-scheme:light;--green:#063b36;--mint:#78a98a;--cream:#f8f8f2}
+    :root{color-scheme:light;--green:#063b36;--mint:#78a98a;--cream:#f8f8f2;--nav-h:68px}
     *{box-sizing:border-box}
-    html,body{height:100%;margin:0}
-    body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--cream);color:var(--green);overflow:hidden}
-    .screen{min-height:100%;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 26px calc(28px + env(safe-area-inset-bottom));text-align:center}
-    .brand{width:min(84vw,390px);height:auto;object-fit:contain;display:block;margin:0 auto 30px}
-    .loader{display:flex;align-items:center;gap:8px;justify-content:center;height:22px;margin-bottom:26px}
+    html,body{height:100%;margin:0;background:var(--cream);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+    #app{position:fixed;inset:0;background:var(--cream)}
+    #site{position:absolute;inset:0 0 calc(var(--nav-h) + env(safe-area-inset-bottom)) 0;width:100%;height:calc(100% - var(--nav-h) - env(safe-area-inset-bottom));border:0;background:var(--cream);opacity:0;transition:opacity .28s ease}
+    #app.loaded #site{opacity:1}
+    #welcome{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 26px calc(28px + env(safe-area-inset-bottom));text-align:center;background:var(--cream);transition:opacity .35s ease,visibility .35s ease}
+    #app.loaded #welcome{opacity:0;visibility:hidden;pointer-events:none}
+    .brand{width:min(86vw,440px);height:auto;object-fit:contain;display:block;margin:0 auto 34px}
+    .loader{display:flex;align-items:center;gap:8px;justify-content:center;height:20px;margin-bottom:17px}
     .loader span{width:7px;height:7px;border-radius:50%;background:#7d9d75;animation:bounce .85s infinite ease-in-out}
     .loader span:nth-child(2){animation-delay:.14s}.loader span:nth-child(3){animation-delay:.28s}
-    @keyframes bounce{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-7px);opacity:1}}
-    .status{font-size:14px;letter-spacing:.03em;color:#56716a;margin:0 0 24px;min-height:22px}
-    .enter{width:min(100%,340px);min-height:56px;border:0;border-radius:16px;background:var(--green);color:white;font-size:16px;font-weight:650;letter-spacing:.01em;box-shadow:0 10px 24px #063b3626;display:none;align-items:center;justify-content:center;gap:12px;cursor:pointer;transition:transform .15s,opacity .15s}
-    .enter:active{transform:scale(.985)}
-    .enter:disabled{opacity:.7}
-    .arrow{font-size:20px;line-height:1}
-    .foot{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));font-size:10px;letter-spacing:.24em;color:#71877b}
-    body.ready .loader{display:none}
-    body.ready .enter{display:flex}
-    body.connecting .enter{display:none}
-    body.connecting .loader{display:flex}
-    @media(min-width:600px){.brand{width:360px}}
+    @keyframes bounce{0%,80%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-7px);opacity:1}}
+    #status{font-size:14px;letter-spacing:.025em;color:#56716a;margin:0;min-height:22px}
+    #bottom-nav{position:absolute;z-index:4;bottom:0;left:0;right:0;height:calc(var(--nav-h) + env(safe-area-inset-bottom));padding:7px 8px calc(7px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);background:rgba(255,255,250,.97);border-top:1px solid #dfe7dd;box-shadow:0 -5px 22px #0a39300d;backdrop-filter:blur(16px)}
+    .tab{appearance:none;border:0;background:transparent;color:#73847d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:600 10px/1.1 Inter,system-ui,sans-serif;letter-spacing:.01em;cursor:pointer;border-radius:12px}
+    .tab svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .tab.active{color:var(--green)}
+    .tab.active svg{stroke-width:2.2}
+    .tab:active{background:#eaf1e9}
+    @media(min-width:700px){#bottom-nav{left:50%;right:auto;width:min(100%,520px);transform:translateX(-50%);border:1px solid #dfe7dd;border-bottom:0;border-radius:18px 18px 0 0}}
   </style>
 </head>
 <body>
-  <main class="screen">
+<div id="app">
+  <main id="welcome" aria-live="polite">
     <img class="brand" src="/lingorain-logo.png" alt="Lingorain — Learn, Connect, Grow">
     <div class="loader" aria-label="Loading"><span></span><span></span><span></span></div>
-    <p class="status" id="status">Preparing your learning space...</p>
-    <button class="enter" id="enter" type="button">Enter Lingorain <span class="arrow">→</span></button>
+    <p id="status">Preparing your learning space...</p>
   </main>
-  <div class="foot">LEARN · CONNECT · GROW</div>
-  <script>
-    const statusText=document.getElementById("status");
-    const enterButton=document.getElementById("enter");
-    const target="https://lingorain.vercel.app";
-    // Let the branded welcome screen settle before offering the user entry.
-    window.setTimeout(()=>{document.body.classList.add("ready");statusText.textContent="Your learning journey starts here.";},1600);
-    enterButton.addEventListener("click",()=>{
-      document.body.classList.remove("ready");
-      document.body.classList.add("connecting");
-      statusText.textContent="Connecting securely to Lingorain...";
-      enterButton.disabled=true;
-      window.location.href=target;
+  <iframe id="site" title="Lingorain" allow="camera; microphone; autoplay; fullscreen; clipboard-read; clipboard-write; geolocation" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <nav id="bottom-nav" aria-label="Main navigation">
+    <button class="tab active" data-path="/" aria-label="Home">
+      <svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Home</span>
+    </button>
+    <button class="tab" data-path="/dashboard" aria-label="Learning">
+      <svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20M8 7h8M8 10h6"/></svg><span>Learning</span>
+    </button>
+    <button class="tab" data-path="/classroom" aria-label="Classes">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="m10 9 5 2.5-5 2.5zM8 21h8m-4-4v4"/></svg><span>Classes</span>
+    </button>
+    <button class="tab" data-path="/login" aria-label="Profile">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profile</span>
+    </button>
+  </nav>
+</div>
+<script>
+  const app=document.getElementById("app");
+  const frame=document.getElementById("site");
+  const status=document.getElementById("status");
+  const base="https://lingorain.vercel.app";
+  let loadedOnce=false;
+  function showSite(path="/"){
+    status.textContent="Opening Lingorain...";
+    frame.src=base+path;
+  }
+  frame.addEventListener("load",()=>{
+    if(loadedOnce)return;
+    loadedOnce=true;
+    // Keep the branded loading screen above the embedded site until its document load completes.
+    window.setTimeout(()=>app.classList.add("loaded"),450);
+  });
+  document.querySelectorAll(".tab").forEach(tab=>{
+    tab.addEventListener("click",()=>{
+      document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+      tab.classList.add("active");
+      const path=tab.dataset.path;
+      if(loadedOnce){
+        frame.src=base+path;
+      }else{
+        showSite(path);
+      }
     });
-  </script>
+  });
+  // Start loading immediately behind the branded splash; no browser chrome or manual Enter button.
+  showSite("/");
+</script>
 </body>
 </html>
