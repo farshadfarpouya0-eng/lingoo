@@ -1,6 +1,6 @@
-const CACHE_NAME = "lingorain-shell-v1";
+const CACHE_NAME = "lingorain-shell-v2";
 const OFFLINE_URL = "/offline.html";
-const APP_ICON = "/lingorain-app-icon.svg";
+const APP_ICON = "/lingorain-logo.png";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -25,7 +25,7 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || request.mode !== "navigate") return;
 
-  // Never cache authenticated pages, lessons, API responses, or personal data.
+  // Authenticated pages, lessons, API responses, and personal data are never cached.
   event.respondWith(
     fetch(request).catch(async () => {
       const cache = await caches.open(CACHE_NAME);
