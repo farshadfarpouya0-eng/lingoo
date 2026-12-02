@@ -17,10 +17,10 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ["education", "learning"],
     icons: [
       {
-        src: "/lingorain-app-icon.svg",
+        src: "/lingorain-logo.png",
         sizes: "any",
-        type: "image/svg+xml",
-        purpose: "any maskable",
+        type: "image/png",
+        purpose: "any",
       },
     ],
   };
