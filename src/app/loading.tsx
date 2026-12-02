@@ -1,10 +1,9 @@
 export default function Loading() {
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-16">
-      <div className="h-10 w-64 animate-pulse rounded-xl bg-slate-200" />
-      <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {[0, 1, 2].map((i) => <div key={i} className="h-56 animate-pulse rounded-3xl bg-slate-200/70" />)}
-      </div>
-    </div>
-  );
+ return <main className="lingorain-loading" aria-label="Loading Lingorain">
+  <img src="/lingorain-new-logo.webp" alt="Lingorain"/>
+  <span className="lingorain-loading-orbit" aria-hidden="true"/>
+  <h1>One moment, your next step starts here.</h1>
+  <p>Preparing your learning space…</p>
+  <span className="lingorain-loading-bar" aria-hidden="true"><i/></span>
+ </main>;
 }

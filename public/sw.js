@@ -1,6 +1,6 @@
-const CACHE_NAME = "lingorain-shell-v2";
+const CACHE_NAME = "lingorain-shell-v3";
 const OFFLINE_URL = "/offline.html";
-const APP_ICON = "/lingorain-logo.png";
+const APP_ICON = "/lingorain-new-logo.webp";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

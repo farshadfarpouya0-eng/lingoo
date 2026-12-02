@@ -11,6 +11,7 @@ import { exitImpersonation } from "@/lib/impersonation-actions";
 import MobileMenu from "@/components/MobileMenu";
 import BrandMark from "@/components/BrandMark";
 import PWARegister from "@/components/PWARegister";
+import LaunchExperience from "@/components/LaunchExperience";
 
 export const metadata: Metadata = {
   title: { default: "Lingorain — English for adults & kids", template: "%s · Lingorain" },
@@ -21,8 +22,8 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "Lingorain" },
   icons: {
-    icon: "/lingorain-app-icon.svg",
-    apple: "/lingorain-logo.png",
+    icon: "/lingorain-new-logo.webp",
+    apple: "/lingorain-new-logo.webp",
   },
 };
 
@@ -45,6 +46,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang === "zh" ? "zh-CN" : lang}>
       <body className="antialiased">
         <PWARegister />
+        <LaunchExperience />
         <a href="#site-main" className="skip-link">Skip to content</a>
 
         {impersonating && user && (
