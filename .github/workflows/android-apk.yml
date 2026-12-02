@@ -8,7 +8,7 @@ on:
       - ".github/workflows/android-apk.yml"
       - "capacitor.config.ts"
       - "android-app/**"
-      - "public/lingorain-app-icon.svg"
+      - "public/lingorain-logo.png"
   workflow_dispatch:
 
 permissions:
@@ -37,17 +37,20 @@ jobs:
         run: npm ci
 
       - name: Install Capacitor toolchain
-        run: npm install --no-save --package-lock=false @capacitor/core @capacitor/android @capacitor/cli @capacitor/splash-screen @capacitor/status-bar
+        run: npm install --no-save --package-lock=false @capacitor/core @capacitor/android @capacitor/cli @capacitor/splash-screen @capacitor/status-bar @capacitor/assets
 
       - name: Prepare app assets
         run: |
-          mkdir -p www
+          mkdir -p www assets
           cp android-app/www/index.html www/index.html
-          cp public/lingorain-app-icon.svg www/lingorain-app-icon.svg
+          cp public/lingorain-logo.png www/lingorain-logo.png
+          cp public/lingorain-logo.png assets/icon.png
+          cp public/lingorain-logo.png assets/splash.png
 
-      - name: Generate Android project
+      - name: Generate Android project and branded assets
         run: |
           npx cap add android
+          npx capacitor-assets generate --android
           npx cap sync android
 
       - name: Build debug APK
