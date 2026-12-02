@@ -10,6 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     display_override: ["standalone", "minimal-ui"],
+    prefer_related_applications: false,
     background_color: "#f1f7ed",
     theme_color: "#143e37",
     orientation: "portrait-primary",
@@ -17,10 +18,16 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ["education", "learning"],
     icons: [
       {
-        src: "/lingorain-new-logo.webp",
-        sizes: "384x384",
-        type: "image/webp",
+        src: "/icons/icon-192.svg",
+        sizes: "192x192",
+        type: "image/svg+xml",
         purpose: "any",
+      },
+      {
+        src: "/icons/icon-512.svg",
+        sizes: "512x512",
+        type: "image/svg+xml",
+        purpose: "any maskable",
       },
     ],
   };
