@@ -1,5 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
+// The APK workflow injects the approved production URL at build time.
+// This is an app-only setting; it does not modify the website or its database.
 const appUrl = process.env.LINGORAIN_APP_URL?.trim();
 
 const config: CapacitorConfig = {
