@@ -34,7 +34,7 @@ export default async function PackageDashboard({ studentId, balance, lang }: { s
       access = { kind: "results", title: a.matchesTitle, description: LEARNING[lang].confirmMatchFirst, href: "/assessment/results", label: a.dashCardViewMatches };
     }
   } else {
-    access = { kind: "assessment", title: a.skipTestTitle, description: a.skipTestText, href: "/teachers", label: a.skipTestCta };
+    access = { kind: "assessment", title: a.skipTestTitle, description: a.skipTestText, href: "/assessment", label: a.startWritten };
   }
   return <PackageShop key={`${current?.id ?? 0}:${access.kind}:${access.kind === "assigned" ? access.tutor.id : 0}`} access={access} owned={owned} balance={balance} c={LEARNING[lang]} />;
 }
