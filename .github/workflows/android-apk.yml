@@ -7,13 +7,9 @@ on:
     paths:
       - ".github/workflows/android-apk.yml"
       - "capacitor.config.ts"
+      - "android-app/**"
+      - "public/lingorain-app-icon.svg"
   workflow_dispatch:
-    inputs:
-      app_url:
-        description: "HTTPS URL of the Lingorain deployment to package"
-        required: true
-        default: "https://lingorain.vercel.app"
-        type: string
 
 permissions:
   contents: read
@@ -22,13 +18,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Validate app URL
-        shell: bash
-        run: |
-          node -e 'const u=new URL(process.env.APP_URL); if(u.protocol!=="https:") process.exit(1);'
-        env:
-          APP_URL: ${{ inputs.app_url || 'https://lingorain.vercel.app' }}
-
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -50,12 +39,14 @@ jobs:
       - name: Install Capacitor toolchain
         run: npm install --no-save --package-lock=false @capacitor/core @capacitor/android @capacitor/cli @capacitor/splash-screen @capacitor/status-bar
 
-      - name: Generate Android project
-        env:
-          LINGORAIN_APP_URL: ${{ inputs.app_url || 'https://lingorain.vercel.app' }}
+      - name: Prepare app assets
         run: |
           mkdir -p www
-          printf '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>' > www/index.html
+          cp android-app/www/index.html www/index.html
+          cp public/lingorain-app-icon.svg www/lingorain-app-icon.svg
+
+      - name: Generate Android project
+        run: |
           npx cap add android
           npx cap sync android
 
