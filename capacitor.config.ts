@@ -4,12 +4,7 @@ const config: CapacitorConfig = {
   appId: "com.lingorain.app",
   appName: "Lingorain",
   webDir: "www",
-  server: {
-    // Load the real English Lingorain website directly inside the native app.
-    url: "https://lingorain.vercel.app",
-    cleartext: false,
-    allowNavigation: ["lingorain.vercel.app"],
-  },
+  // Start on the bundled welcome screen. The user enters the live site by tapping the button.
   android: {
     allowMixedContent: false,
     captureInput: true,
@@ -17,14 +12,14 @@ const config: CapacitorConfig = {
   },
   plugins: {
     SplashScreen: {
-      launchShowDuration: 2200,
+      launchShowDuration: 1200,
       launchAutoHide: true,
-      backgroundColor: "#e8e3d2",
+      backgroundColor: "#f8f8f2",
       showSpinner: false,
     },
     StatusBar: {
       style: "DARK",
-      backgroundColor: "#e8e3d2",
+      backgroundColor: "#f8f8f2",
     },
   },
 };
