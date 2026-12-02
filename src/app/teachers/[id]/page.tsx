@@ -13,6 +13,7 @@ import StudentAvailability from "@/components/StudentAvailability";
 import { sendMessage } from "@/lib/actions";
 import BookingPanel from "@/components/BookingPanel";
 import Icon from "@/components/Icon";
+import StudentJourney from "@/components/StudentJourney";
 import { money } from "@/lib/package-pricing";
 import { ensureSeed } from "@/lib/seed";
 import { getPricingConfig } from "@/lib/pricing-config";
@@ -76,7 +77,7 @@ export default async function TeacherPage({ params, searchParams }: {
   const serverNowMs = Date.now();
   const errKey = sp.err ? `err_${sp.err}` as keyof typeof t : null;
   const error = sp.err === "credit" || sp.err === "trial" ? c.planError : errKey ? t[errKey] || t.err_generic : "";
-  return <div className="mx-auto grid max-w-7xl grid-cols-1 items-start gap-7 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_390px]">
+  return <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6"><div className="mb-6">{student && <StudentJourney current="payment" lang={lang} />}</div><div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(0,1fr)_390px]">
     <div className="min-w-0 space-y-6">
       <div className="flex flex-col gap-6 rounded-[26px] border border-slate-200 bg-white p-7 sm:flex-row">{tr.avatar ? <img src={tr.avatar} alt={tr.name} width={144} height={144} className="h-36 w-36 rounded-3xl object-cover"/> : <span aria-hidden="true" className="grid h-36 w-36 shrink-0 place-items-center rounded-3xl bg-teal-50 text-4xl font-bold text-teal-800">{tr.name.split(" ").slice(0,2).map(part=>part[0]).join("")}</span>}<div className="flex-1"><div className="flex flex-wrap items-center gap-2"><h1 className="text-3xl font-bold tracking-tight text-teal-950">{tr.name}</h1></div><p className="mt-2 text-sm leading-6 text-slate-500">{tr.headline}</p><div className="mt-3 flex flex-wrap gap-4 text-xs"><span className="font-bold text-amber-600">★ {tr.rating.toFixed(2)}</span><span className="text-slate-400">{tr.reviewsCount} {t.reviews}</span><span className="text-slate-400">{tr.lessonsCount} {t.lessons}</span></div><p className="mt-3 text-xs text-slate-500">{t.speaks}: <b>{tr.speaks}</b></p><div className="mt-3 flex flex-wrap gap-1.5">{tr.tags.split(",").filter(Boolean).map(g=><span key={g} className="rounded-full bg-teal-50 px-3 py-1 text-[10px] font-semibold text-teal-700">{g}</span>)}</div></div></div>
       <div className="rounded-[26px] border border-slate-200 bg-white p-7"><h2 className="text-xl font-bold text-teal-950">{t.about}</h2><p className="mt-3 whitespace-pre-line text-sm leading-7 text-slate-600">{tr.bio}</p></div>
@@ -99,5 +100,5 @@ export default async function TeacherPage({ params, searchParams }: {
       {confirmed && <Link href="/dashboard?tab=packages" className="flex items-center gap-3 rounded-2xl border border-teal-200 bg-teal-50/60 p-5 text-teal-800"><Icon name="box" className="shrink-0"/><div className="min-w-0 flex-1"><b className="text-sm">{c.packages}</b><p className="mt-0.5 text-[11px]">5% · 10% · 15% {c.off}</p></div><Icon name="chevron" width={17} height={17}/></Link>}
       {user&&user.id!==tr.id&&<form action={sendMessage as unknown as (fd: FormData) => Promise<void>} className="rounded-[26px] border border-slate-200 bg-white p-6"><input type="hidden" name="to" value={tr.id}/><textarea name="body" required maxLength={2000} rows={3} placeholder={t.messagePlaceholder} className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-teal-500"/><button className="mt-2 w-full rounded-xl bg-teal-950 py-2.5 text-sm font-semibold text-white">{t.sendMessage}</button></form>}
     </aside>
-  </div>;
+  </div></div>;
 }
