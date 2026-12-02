@@ -1,11 +1,18 @@
 name: Build Lingorain Android APK
 
 on:
+  push:
+    branches:
+      - feature/simple-student-journey
+    paths:
+      - ".github/workflows/android-apk.yml"
+      - "capacitor.config.ts"
   workflow_dispatch:
     inputs:
       app_url:
         description: "HTTPS URL of the Lingorain deployment to package"
         required: true
+        default: "https://lingorain.vercel.app"
         type: string
 
 permissions:
@@ -20,7 +27,7 @@ jobs:
         run: |
           node -e 'const u=new URL(process.env.APP_URL); if(u.protocol!=="https:") process.exit(1);'
         env:
-          APP_URL: ${{ inputs.app_url }}
+          APP_URL: ${{ inputs.app_url || 'https://lingorain.vercel.app' }}
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,7 +52,7 @@ jobs:
 
       - name: Generate Android project
         env:
-          LINGORAIN_APP_URL: ${{ inputs.app_url }}
+          LINGORAIN_APP_URL: ${{ inputs.app_url || 'https://lingorain.vercel.app' }}
         run: |
           mkdir -p www
           printf '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>' > www/index.html
