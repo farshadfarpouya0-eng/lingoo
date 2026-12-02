@@ -10,12 +10,19 @@ import { getPublicBranding } from "@/lib/branding";
 import { exitImpersonation } from "@/lib/impersonation-actions";
 import MobileMenu from "@/components/MobileMenu";
 import BrandMark from "@/components/BrandMark";
+import PWARegister from "@/components/PWARegister";
 
 export const metadata: Metadata = {
   title: { default: "Lingorain — English for adults & kids", template: "%s · Lingorain" },
   description:
     "Find a one-to-one English tutor for adults and kids. Lessons for Chinese and Japanese learners, conversation, exam prep and business English.",
   robots: { index: true, follow: true },
+  applicationName: "Lingorain",
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "Lingorain" },
+  icons: {
+    icon: "/lingorain-app-icon.svg",
+    apple: "/lingorain-app-icon.svg",
+  },
 };
 
 export const viewport: Viewport = {
@@ -36,6 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={lang === "zh" ? "zh-CN" : lang}>
       <body className="antialiased">
+        <PWARegister />
         <a href="#site-main" className="skip-link">Skip to content</a>
 
         {impersonating && user && (
