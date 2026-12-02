@@ -18,10 +18,11 @@ export const metadata: Metadata = {
     "Find a one-to-one English tutor for adults and kids. Lessons for Chinese and Japanese learners, conversation, exam prep and business English.",
   robots: { index: true, follow: true },
   applicationName: "Lingorain",
+  manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "Lingorain" },
   icons: {
     icon: "/lingorain-app-icon.svg",
-    apple: "/lingorain-app-icon.svg",
+    apple: "/lingorain-logo.png",
   },
 };
 
