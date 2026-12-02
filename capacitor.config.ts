@@ -1,14 +1,11 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-// The APK workflow injects the approved production URL at build time.
-// This is an app-only setting; it does not modify the website or its database.
-const appUrl = process.env.LINGORAIN_APP_URL?.trim();
-
+// The app starts from its own bundled interface. Learning and account actions
+// open the existing Lingorain deployment without changing the website or DB.
 const config: CapacitorConfig = {
   appId: "com.lingorain.app",
   appName: "Lingorain",
   webDir: "www",
-  server: appUrl ? { url: appUrl, cleartext: false, androidScheme: "https" } : undefined,
   android: {
     allowMixedContent: false,
     captureInput: true,
@@ -23,7 +20,7 @@ const config: CapacitorConfig = {
     },
     StatusBar: {
       style: "DARK",
-      backgroundColor: "#f1f7ed",
+      backgroundColor: "#143e37",
     },
   },
 };
