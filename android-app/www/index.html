@@ -60,14 +60,14 @@
   const base="https://lingorain.vercel.app";
   let loadedOnce=false;
   function showSite(path="/"){
-    status.textContent="Opening Lingorain...";
+    status.textContent="Connecting to your learning space...";
     frame.src=base+path;
   }
   frame.addEventListener("load",()=>{
     if(loadedOnce)return;
     loadedOnce=true;
     // Keep the branded loading screen above the embedded site until its document load completes.
-    window.setTimeout(()=>app.classList.add("loaded"),450);
+    window.setTimeout(()=>app.classList.add("loaded"),1800);
   });
   document.querySelectorAll(".tab").forEach(tab=>{
     tab.addEventListener("click",()=>{
