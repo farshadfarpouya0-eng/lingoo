@@ -53,6 +53,9 @@ jobs:
           npx capacitor-assets generate --android
           npx cap sync android
 
+      - name: Install image tooling
+        run: python -m pip install --disable-pip-version-check Pillow
+
       - name: Force official Lingorain launcher icon
         run: |
           python - <<'PY'
