@@ -4,7 +4,7 @@ const config: CapacitorConfig = {
   appId: "com.lingorain.app",
   appName: "Lingorain",
   webDir: "www",
-  // Start on the bundled welcome screen. The user enters the live site by tapping the button.
+  // Start on the bundled branded loading screen, then reveal the live site automatically.
   android: {
     allowMixedContent: false,
     captureInput: true,
