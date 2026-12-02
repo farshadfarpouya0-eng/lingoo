@@ -53,6 +53,31 @@ jobs:
           npx capacitor-assets generate --android
           npx cap sync android
 
+      - name: Force official Lingorain launcher icon
+        run: |
+          RES=android/app/src/main/res
+          mkdir -p "$RES"/mipmap-mdpi "$RES"/mipmap-hdpi "$RES"/mipmap-xhdpi "$RES"/mipmap-xxhdpi "$RES"/mipmap-xxxhdpi "$RES"/mipmap-anydpi-v26 "$RES"/drawable "$RES"/values
+          for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+            density="${spec%%:*}"
+            size="${spec##*:}"
+            convert public/lingorain-logo.png -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/mipmap-$density/ic_launcher.png"
+            cp "$RES/mipmap-$density/ic_launcher.png" "$RES/mipmap-$density/ic_launcher_round.png"
+          done
+          convert public/lingorain-logo.png -resize 360x360 -gravity center -background none -extent 432x432 "$RES/drawable/ic_launcher_foreground.png"
+          cat > "$RES/values/ic_launcher_background.xml" <<'EOF'
+          <resources>
+            <color name="ic_launcher_background">#E8E3D2</color>
+          </resources>
+          EOF
+          cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@color/ic_launcher_background"/>
+            <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+          cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+          identify "$RES/mipmap-xxxhdpi/ic_launcher.png" "$RES/drawable/ic_launcher_foreground.png"
+
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
