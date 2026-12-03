@@ -54,11 +54,15 @@ jobs:
           img() { "$IMAGEMAGICK_BIN" "$@"; }
 
           ICON_SOURCE="android-app/app/src/main/assets/lingorain-icon.webp"
-          ICON_PNG="android-app/app/src/main/res/drawable-nodpi/lingorain_logo.png"
+          SPLASH_SOURCE="android-app/app/src/main/assets/lingorain-logo.webp"
+          ICON_PNG="android-app/app/src/main/res/drawable-nodpi/lingorain_launcher_icon.png"
+          SPLASH_PNG="android-app/app/src/main/res/drawable-nodpi/lingorain_logo.png"
           mkdir -p "$(dirname "$ICON_PNG")" android-app/app/src/main/assets/public
           test -s "$ICON_SOURCE"
+          test -s "$SPLASH_SOURCE"
           img "$ICON_SOURCE" -resize 432x432! -strip "$ICON_PNG"
-          cp "$ICON_SOURCE" android-app/app/src/main/assets/public/lingorain-logo.webp
+          cp "$SPLASH_SOURCE" android-app/app/src/main/assets/public/lingorain-logo.webp
+          img "$SPLASH_SOURCE" -strip "$SPLASH_PNG"
 
           # Launcher assets use the exact green logo recovered from the previous APK.
           for spec in "ldpi 36" "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
@@ -84,7 +88,7 @@ jobs:
             logo=$(( (width < height ? width : height) * 80 / 100 ))
             mkdir -p "android-app/app/src/main/res/$folder"
             img -size "${width}x${height}" xc:"#fffdf7" \
-              \( "$ICON_PNG" -resize "${logo}x${logo}" \) -gravity center -composite \
+              \( "$SPLASH_PNG" -resize "${logo}x${logo}" \) -gravity center -composite \
               "android-app/app/src/main/res/$folder/splash.png"
           }
           make_night_splash() {
@@ -93,7 +97,7 @@ jobs:
             mkdir -p "android-app/app/src/main/res/$folder"
             img -size "${width}x${height}" xc:"#050505" \
               \( -size "${box}x${box}" xc:"#fffdf7" \
-                 \( "$ICON_PNG" -resize "$((box * 88 / 100))x$((box * 88 / 100))" \) \
+                 \( "$SPLASH_PNG" -resize "$((box * 88 / 100))x$((box * 88 / 100))" \) \
                  -gravity center -composite \) -gravity center -composite \
               "android-app/app/src/main/res/$folder/splash.png"
           }
