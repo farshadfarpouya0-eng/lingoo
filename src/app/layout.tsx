@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import "./globals.css";
@@ -10,12 +11,25 @@ import { getPublicBranding } from "@/lib/branding";
 import { exitImpersonation } from "@/lib/impersonation-actions";
 import MobileMenu from "@/components/MobileMenu";
 import BrandMark from "@/components/BrandMark";
+import PWARegister from "@/components/PWARegister";
+import LaunchExperience from "@/components/LaunchExperience";
+import TabScrollManager from "@/components/TabScrollManager";
 
 export const metadata: Metadata = {
   title: { default: "Lingorain — English for adults & kids", template: "%s · Lingorain" },
   description:
     "Find a one-to-one English tutor for adults and kids. Lessons for Chinese and Japanese learners, conversation, exam prep and business English.",
   robots: { index: true, follow: true },
+  applicationName: "Lingorain",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "Lingorain" },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.svg", sizes: "192x192", type: "image/svg+xml" },
+      { url: "/icons/icon-512.svg", sizes: "512x512", type: "image/svg+xml" },
+    ],
+    apple: "/icons/icon-192.svg",
+  },
 };
 
 export const viewport: Viewport = {
@@ -36,6 +50,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={lang === "zh" ? "zh-CN" : lang}>
       <body className="antialiased">
+        <PWARegister />
+        <LaunchExperience />
+        <Suspense fallback={null}><TabScrollManager /></Suspense>
         <a href="#site-main" className="skip-link">Skip to content</a>
 
         {impersonating && user && (

@@ -9,6 +9,7 @@ import { getT } from "@/lib/i18n";
 import { LEARNING } from "@/lib/learning-i18n";
 import { money } from "@/lib/package-pricing";
 import PackageDashboard from "@/components/PackageDashboard";
+import StudentJourney from "@/components/StudentJourney";
 import DashboardLessons, { DashboardLessonRow } from "@/components/DashboardLessons";
 import TimetableManager from "@/components/TimetableManager";
 import ProfileForm from "@/components/ProfileForm";
@@ -178,7 +179,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   let content: React.ReactNode;
 
   if (tab === "packages") {
-    content = <PackageDashboard studentId={user.id} balance={balance} lang={lang} />;
+    content = <div className="space-y-5"><StudentJourney current="payment" lang={lang} /><PackageDashboard studentId={user.id} balance={balance} lang={lang} /></div>;
   } else if (tab === "lessons") {
     content = <><DashboardRefresh /><DashboardLessons rows={displayRows} isTutor={isTutor} t={t} c={c} lang={lang} booked={sp.ok === "booked"} viewerTimeZone={user.timeZone || undefined} /></>;
   } else if (tab === "test" && isTutor) {

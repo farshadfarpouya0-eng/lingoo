@@ -11,6 +11,7 @@ import { money } from "@/lib/package-pricing";
 import { getPricingConfig } from "@/lib/pricing-config";
 import { ensureSeed } from "@/lib/seed";
 import Icon from "@/components/Icon";
+import StudentJourney from "@/components/StudentJourney";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your matched teachers" };
@@ -60,6 +61,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <StudentJourney current={chosen ? "payment" : "teacher"} lang={lang} />
       <p className="text-[10px] font-semibold uppercase tracking-widest text-teal-700">{a.nav}</p>
 
       <section className="mt-3 rounded-[26px] bg-teal-900 p-7 text-white sm:p-8">

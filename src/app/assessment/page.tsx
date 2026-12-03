@@ -5,6 +5,7 @@ import { ASSESS } from "@/lib/assessment-i18n";
 import { getLatestAssessment, getTeachersByIds, selectedPlacementTutor } from "@/lib/placement";
 import { ensureSeed } from "@/lib/seed";
 import Icon from "@/components/Icon";
+import StudentJourney from "@/components/StudentJourney";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Free English level test" };
@@ -31,6 +32,7 @@ export default async function AssessmentHome({ searchParams }: {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+      {user?.role === "student" && <StudentJourney current={latest?.status === "completed" ? "teacher" : "assessment"} lang={lang} />}
       <p className="text-[10px] font-semibold uppercase tracking-widest text-teal-700">{a.nav}</p>
       <h1 className="mt-2 max-w-2xl text-3xl font-bold tracking-tight text-teal-950 sm:text-4xl">{a.heroTitle}</h1>
       <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-500">{a.heroText}</p>
