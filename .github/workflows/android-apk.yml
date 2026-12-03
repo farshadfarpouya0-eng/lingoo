@@ -58,7 +58,7 @@ jobs:
           npx cap add android
           npx capacitor-assets generate --android
           npx cap sync android
-      - name: Force official Lingorain launcher icon and native app shell
+      - name: Verify clean original launcher artwork and native app shell
         run: |
           python - <<'PY'
           from PIL import Image, ImageOps
