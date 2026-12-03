@@ -20,6 +20,13 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools"
+      - name: Prepare official Lingorain logo asset
+        run: |
+          mkdir -p android-app/app/src/main/res/drawable-nodpi
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/farshadfarpouya0-eng/lingoo/e217ba9d3ae2741f7cc36731dbfc6418e5edafe1/public/lingorain-logo.png" \
+            --output android-app/app/src/main/res/drawable-nodpi/lingorain_logo.png
+          test -s android-app/app/src/main/res/drawable-nodpi/lingorain_logo.png
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses
