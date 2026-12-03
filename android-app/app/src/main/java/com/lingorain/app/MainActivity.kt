@@ -149,7 +149,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setBackgroundColor(cream)
             elevation = dp(12).toFloat()
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setPadding(dp(8), dp(7), dp(8), dp(7))
         }
         // A subtle separator makes the navigation read as a deliberate app surface.
         bottomBar.background = GradientDrawable().apply {
@@ -157,7 +157,7 @@ class MainActivity : Activity() {
             setStroke(dp(1), Color.rgb(239, 237, 229))
         }
         root.addView(bottomBar, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(70)
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(84)
         ))
         renderBottomBar()
         setContentView(root)
@@ -180,28 +180,29 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
-                setPadding(dp(3), dp(4), dp(3), dp(4))
+                setPadding(dp(5), dp(6), dp(5), dp(6))
                 background = GradientDrawable().apply {
-                    setColor(if (active) activeTint else Color.TRANSPARENT)
-                    cornerRadius = dp(15).toFloat()
+                    setColor(if (active) activeTint else Color.rgb(250, 249, 244))
+                    cornerRadius = dp(18).toFloat()
+                    if (!active) setStroke(dp(1), Color.rgb(242, 240, 232))
                 }
                 contentDescription = tab.label
                 setOnClickListener { navigateToTab(index) }
             }
-            item.addView(NavIconView(this, tab.icon, if (active) green else muted), LinearLayout.LayoutParams(dp(25), dp(25)))
+            item.addView(NavIconView(this, tab.icon, if (active) green else muted), LinearLayout.LayoutParams(dp(29), dp(29)))
             val label = TextView(this).apply {
                 text = tab.label
-                textSize = 10.5f
+                textSize = 12f
                 gravity = Gravity.CENTER
                 setTextColor(if (active) green else muted)
                 setTypeface(Typeface.DEFAULT, if (active) Typeface.BOLD else Typeface.NORMAL)
                 maxLines = 1
                 includeFontPadding = false
-                setPadding(0, dp(3), 0, 0)
+                setPadding(0, dp(5), 0, 0)
             }
             item.addView(label)
             bottomBar.addView(item, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
-                setMargins(dp(3), 0, dp(3), 0)
+                setMargins(dp(4), 0, dp(4), 0)
             })
         }
     }
