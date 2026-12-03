@@ -18,6 +18,17 @@ export default function TabScrollManager() {
   const query = searchParams.toString();
   const previous = useRef({ pathname, query });
 
+  useLayoutEffect(() => {
+    // Let the App Router and this manager own route scrolling. Native browser
+    // history restoration can otherwise briefly re-apply the previous page's
+    // deep scroll offset while the destination is rendering.
+    const previousRestoration = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    return () => {
+      window.history.scrollRestoration = previousRestoration;
+    };
+  }, []);
+
   useEffect(() => {
     const onDocumentClick = (event: MouseEvent) => {
       if (
