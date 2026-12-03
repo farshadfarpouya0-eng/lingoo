@@ -57,10 +57,10 @@ class MainActivity : Activity() {
                     return true
                 }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                    progress.setVisibility(View.VISIBLE)
+                    progress.alpha = 1f
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    progress.setVisibility(View.GONE)
+                    progress.alpha = 0f
                 }
             }
             webChromeClient = WebChromeClient()
