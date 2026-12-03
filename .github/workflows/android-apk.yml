@@ -67,7 +67,6 @@ jobs:
           res = Path("android/app/src/main/res")
           from pathlib import Path
           import re
-          import cairosvg
 
           logo = Image.open("public/lingorain-logo.webp").convert("RGBA")
           splash_dir = res / "drawable-nodpi"
