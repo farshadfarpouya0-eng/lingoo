@@ -29,8 +29,8 @@ export function validateHostedEnvironment(provider) {
   if (payoutKey && payoutKey.length < 32) problems.push("PAYOUT_ENCRYPTION_KEY must contain at least 32 random characters and remain stable for decrypting saved payout details.");
   const cronSecret = required("CRON_SECRET");
   if (cronSecret && cronSecret.length < 32) problems.push("CRON_SECRET must contain at least 32 random characters.");
-  const reminderSecret = required("REMINDER_CRON_SECRET");
-  if (reminderSecret && reminderSecret.length < 32) problems.push("REMINDER_CRON_SECRET must contain at least 32 random characters.");
+  const reminderSecret = process.env.REMINDER_CRON_SECRET;
+  if (reminderSecret && reminderSecret.length < 32) problems.push("REMINDER_CRON_SECRET must contain at least 32 random characters when configured.");
   const origin = required("APP_URL");
   if (origin) {
     try {
