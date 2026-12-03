@@ -9,7 +9,7 @@ on:
       - "capacitor.config.ts"
       - "android-app/**"
       - "public/lingorain-logo.webp"
-      - "public/lingorain-launcher-icon.svg"
+      - "public/lingorain-app-icon.svg"
       - "src/components/MobileMenu.tsx"
       - "src/components/TabScrollManager.tsx"
       - "src/app/layout.tsx"
@@ -51,7 +51,7 @@ jobs:
           import cairosvg
           # The launcher icon is a separate, user-supplied artwork. Keep the
           # in-app/splash brand logo independent and unchanged.
-          cairosvg.svg2png(url="public/lingorain-launcher-icon.svg",
+          cairosvg.svg2png(url="public/lingorain-app-icon.svg",
                            write_to="assets/icon.png", output_width=512, output_height=512)
           logo = Image.open("public/lingorain-logo.webp").convert("RGBA")
           logo.save("assets/splash.png", optimize=True)
