@@ -40,20 +40,20 @@ jobs:
       - name: Install Capacitor toolchain
         run: npm install --no-save --package-lock=false @capacitor/core @capacitor/android @capacitor/cli @capacitor/splash-screen @capacitor/status-bar @capacitor/assets
       - name: Install image tooling
-        run: python -m pip install --disable-pip-version-check Pillow
+        run: python -m pip install --disable-pip-version-check Pillow CairoSVG
       - name: Prepare app assets
         run: |
           mkdir -p www assets
           cp android-app/www/index.html www/index.html
           cp public/lingorain-logo.webp www/lingorain-logo.webp
           python - <<'PY'
-          from PIL import Image, ImageOps
+          from PIL import Image
+          import cairosvg
+          # The launcher icon is a separate, user-supplied artwork. Keep the
+          # in-app/splash brand logo independent and unchanged.
+          cairosvg.svg2png(url="public/lingorain-launcher-icon.svg",
+                           write_to="assets/icon.png", output_width=512, output_height=512)
           logo = Image.open("public/lingorain-logo.webp").convert("RGBA")
-          # Use the repository's original Lingorain artwork directly, not a traced substitute.
-          background = Image.new("RGBA", (512, 512), (255, 253, 247, 255))
-          artwork = ImageOps.contain(logo, (420, 420), method=Image.Resampling.LANCZOS)
-          background.alpha_composite(artwork, ((512-artwork.width)//2, (512-artwork.height)//2))
-          background.save("assets/icon.png", optimize=True)
           logo.save("assets/splash.png", optimize=True)
           PY
       - name: Generate Android project and branded assets
@@ -77,11 +77,13 @@ jobs:
           splash_dir.mkdir(parents=True, exist_ok=True)
           logo.save(splash_dir / "lingorain_splash_logo.png", optimize=True)
 
-          # Generate both launcher variants from the original Lingorain logo asset.
-          icon_full = Image.new("RGBA", (512,512), (255,253,247,255))
-          artwork = ImageOps.contain(logo, (420,420), method=Image.Resampling.LANCZOS)
-          icon_full.alpha_composite(artwork, ((512-artwork.width)//2,(512-artwork.height)//2))
-          foreground_art = ImageOps.contain(logo, (360,360), method=Image.Resampling.LANCZOS)
+          # Android launcher assets come from the dedicated launcher artwork,
+          # never from the in-app/splash logo.
+          launcher = Image.open("assets/icon.png").convert("RGBA")
+          if launcher.size != (512, 512):
+              raise SystemExit(f"Unexpected launcher icon size: {launcher.size}")
+          icon_full = launcher
+          foreground_art = ImageOps.contain(launcher, (360,360), method=Image.Resampling.LANCZOS)
           canvas = Image.new("RGBA",(432,432),(0,0,0,0))
           canvas.alpha_composite(foreground_art,((432-foreground_art.width)//2,(432-foreground_art.height)//2))
 
