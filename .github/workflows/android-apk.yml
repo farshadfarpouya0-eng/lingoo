@@ -8,7 +8,7 @@ on:
       - ".github/workflows/android-apk.yml"
       - "capacitor.config.ts"
       - "android-app/**"
-      - "public/lingorain-logo.png"
+      - "public/lingorain-logo.webp"
   workflow_dispatch:
 
 permissions:
@@ -20,49 +20,45 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-
       - name: Install web dependencies
         run: npm ci
-
       - name: Install Capacitor toolchain
         run: npm install --no-save --package-lock=false @capacitor/core @capacitor/android @capacitor/cli @capacitor/splash-screen @capacitor/status-bar @capacitor/assets
-
+      - name: Install image tooling
+        run: python -m pip install --disable-pip-version-check Pillow
       - name: Prepare app assets
         run: |
           mkdir -p www assets
           cp android-app/www/index.html www/index.html
-          cp public/lingorain-logo.png www/lingorain-logo.png
-          cp public/lingorain-logo.png assets/icon.png
-          cp public/lingorain-logo.png assets/splash.png
-
+          cp public/lingorain-logo.webp www/lingorain-logo.webp
+          python - <<'PY'
+          from PIL import Image
+          logo = Image.open("public/lingorain-logo.webp").convert("RGBA")
+          logo.save("assets/icon.png", optimize=True)
+          logo.save("assets/splash.png", optimize=True)
+          PY
       - name: Generate Android project and branded assets
         run: |
           npx cap add android
           npx capacitor-assets generate --android
           npx cap sync android
-
-      - name: Install image tooling
-        run: python -m pip install --disable-pip-version-check Pillow
-
       - name: Force official Lingorain launcher icon
         run: |
           python - <<'PY'
           from PIL import Image, ImageOps
           from pathlib import Path
           res = Path("android/app/src/main/res")
-          source = Image.open("public/lingorain-logo.png").convert("RGBA")
+          source = Image.open("public/lingorain-logo.webp").convert("RGBA")
           for density, size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
               folder = res / f"mipmap-{density}"
               folder.mkdir(parents=True, exist_ok=True)
@@ -81,11 +77,9 @@ jobs:
           (res/"mipmap-anydpi-v26/ic_launcher.xml").write_text(xml)
           (res/"mipmap-anydpi-v26/ic_launcher_round.xml").write_text(xml)
           PY
-
-      - name: Build debug APK (branded splash and official logo)
+      - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
