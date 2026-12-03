@@ -71,7 +71,13 @@
   },2400);
   // Open the production website as the top-level WebView page.
   // The site blocks iframe embedding, so it must not be loaded inside an iframe.
-  window.setTimeout(()=>window.location.replace("https://lingorain.vercel.app/"),3200);
+  window.setTimeout(()=>{
+    // Reveal the persistent native app navigation before moving to the live site.
+    if (window.LingorainNative && typeof window.LingorainNative.showNavigation === "function") {
+      window.LingorainNative.showNavigation();
+    }
+    window.location.replace("https://lingorain.vercel.app/");
+  },3200);
 </script>
 </body>
 </html>
