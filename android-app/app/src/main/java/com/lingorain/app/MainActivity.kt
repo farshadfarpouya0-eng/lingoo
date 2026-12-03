@@ -154,7 +154,7 @@ class MainActivity : Activity() {
                 textSize = 10f
                 gravity = Gravity.CENTER
                 setTextColor(if (active) green else muted)
-                setTypeface(Typeface.DEFAULT, if (active) Typeface.BOLD else Typeface.MEDIUM)
+                setTypeface(Typeface.DEFAULT, if (active) Typeface.BOLD else Typeface.NORMAL)
                 maxLines = 1
             }
             item.addView(icon)
