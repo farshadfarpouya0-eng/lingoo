@@ -10,16 +10,23 @@ import Icon from "./Icon";
 export default function MobileMenu({ lang, c, t, user }: { lang:Lang; c:LandingCopy; t:T; user:{name:string;avatar:string|null;role:string}|null }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const pathname=usePathname();
+  const savedScrollY=useRef(0);
   const unlock=()=>{
+    const y=savedScrollY.current;
     document.body.style.overflow="";
     document.body.style.position="";
+    document.body.style.top="";
     document.body.style.width="";
     document.documentElement.style.overflow="";
+    window.scrollTo(0,y);
   };
   const lock=()=>{
-    // Lock the page underneath so the sheet never scrolls behind the menu on iOS.
+    // Freeze the exact page position while the menu is open; fixed body without
+    // a negative top offset can jump to the document end on mobile WebViews.
+    savedScrollY.current=window.scrollY;
     document.body.style.overflow="hidden";
     document.body.style.position="fixed";
+    document.body.style.top=`-${savedScrollY.current}px`;
     document.body.style.width="100%";
     document.documentElement.style.overflow="hidden";
   };
