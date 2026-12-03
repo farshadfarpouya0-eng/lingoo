@@ -264,15 +264,18 @@ jobs:
                           String currentUrl = appWebView.getUrl();
                           if (currentUrl != null && currentUrl.startsWith("https://lingorain.vercel.app")
                                   && appWebView.getProgress() >= 100) {
-                              appWebView.postVisualStateCallback(loadChecks, requestId -> {
-                                  bottomNavigation.setVisibility(View.VISIBLE);
-                                  refreshTabStyles();
-                                  splashOverlay.animate().alpha(0f).setDuration(320)
-                                      .setListener(new AnimatorListenerAdapter() {
-                                          @Override public void onAnimationEnd(Animator animation) {
-                                              splashOverlay.setVisibility(View.GONE);
-                                          }
-                                      }).start();
+                              appWebView.postVisualStateCallback(loadChecks, new WebView.VisualStateCallback() {
+                                  @Override
+                                  public void onComplete(long requestId) {
+                                      bottomNavigation.setVisibility(View.VISIBLE);
+                                      refreshTabStyles();
+                                      splashOverlay.animate().alpha(0f).setDuration(320)
+                                          .setListener(new AnimatorListenerAdapter() {
+                                              @Override public void onAnimationEnd(Animator animation) {
+                                                  splashOverlay.setVisibility(View.GONE);
+                                              }
+                                          }).start();
+                                  }
                               });
                           } else {
                               handler.postDelayed(this, 250);
