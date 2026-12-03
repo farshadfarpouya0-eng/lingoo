@@ -60,10 +60,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </Link>
 
             <nav className="site-desktop-nav" aria-label={c.navigation}>
-              <Link href="/assessment">{c.testNav}</Link>
+              <Link href="/assessment" scroll={false}>{c.testNav}</Link>
               <Link href="/#how-it-works">{c.howNav}</Link>
               {user && (
-                <Link href={user.role === "admin" ? "/admin" : "/dashboard"}>
+                <Link href={user.role === "admin" ? "/admin" : "/dashboard"} scroll={false}>
                   {user.role === "admin" ? t.admin : t.dashboard}
                 </Link>
               )}
@@ -79,15 +79,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <div className="desktop-auth">
                 {user ? (
                   <>
-                    <Link href="/dashboard" aria-label={t.dashboard}>
+                    <Link href="/dashboard" scroll={false} aria-label={t.dashboard}>
                       <img src={user.avatar || ""} alt="" width={34} height={34} className="header-avatar" />
                     </Link>
                     <form action={logout}><button>{t.logout}</button></form>
                   </>
                 ) : (
                   <>
-                    <Link href="/login">{t.login}</Link>
-                    <Link href="/register" className="header-signup">{t.register}</Link>
+                    <Link href="/login" scroll={false}>{t.login}</Link>
+                    <Link href="/register" scroll={false} className="header-signup">{t.register}</Link>
                   </>
                 )}
               </div>
