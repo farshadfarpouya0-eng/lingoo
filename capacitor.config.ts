@@ -4,7 +4,11 @@ const config: CapacitorConfig = {
   appId: "com.lingorain.app",
   appName: "Lingorain",
   webDir: "www",
-  // Start on the bundled branded loading screen, then reveal the live site automatically.
+  // Keep the live Lingorain website inside the app WebView instead of launching a browser.
+  server: {
+    allowNavigation: ["lingorain.vercel.app"],
+  },
+  // Start on the bundled branded loading screen, then open the live site in the same WebView.
   android: {
     allowMixedContent: false,
     captureInput: true,
