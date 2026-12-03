@@ -11,14 +11,18 @@ export default function MobileMenu({ lang, c, t, user }: { lang:Lang; c:LandingC
   const dialog=useRef<HTMLDialogElement>(null);
   const pathname=usePathname();
   const savedScrollY=useRef(0);
-  const unlock=()=>{
+  const unlock=(restoreScroll=true)=>{
     const y=savedScrollY.current;
     document.body.style.overflow="";
     document.body.style.position="";
     document.body.style.top="";
     document.body.style.width="";
     document.documentElement.style.overflow="";
-    window.scrollTo(0,y);
+    // Restore only when the dialog is dismissed on the same route.
+    // On navigation, restoring the previous route's Y offset can clamp to
+    // the new page's bottom and cause the visible bottom-to-top jump.
+    if(restoreScroll) window.scrollTo({top:y,left:0,behavior:"instant"});
+    savedScrollY.current=0;
   };
   const lock=()=>{
     // Freeze the exact page position while the menu is open; fixed body without
@@ -31,8 +35,8 @@ export default function MobileMenu({ lang, c, t, user }: { lang:Lang; c:LandingC
     document.documentElement.style.overflow="hidden";
   };
   const close=()=>{dialog.current?.close();unlock();};
-  useEffect(()=>{dialog.current?.close();unlock();},[pathname,lang]);
-  useEffect(()=>()=>{unlock();},[]);
+  useEffect(()=>{dialog.current?.close();unlock(false);},[pathname,lang]);
+  useEffect(()=>()=>{unlock(false);},[]);
   const open=()=>{dialog.current?.showModal();lock();};
-  return <div className="mobile-menu-control"><button type="button" aria-label={c.menu} aria-haspopup="dialog" className="mobile-menu-toggle" onClick={open}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h11" strokeLinecap="round"/></svg></button><dialog ref={dialog} className="mobile-nav-dialog" aria-label={c.navigation} onCancel={()=>{unlock();}} onClose={()=>{unlock();}} onClick={e=>{if(e.target===e.currentTarget)close();}}><div className="mobile-nav-inner"><div className="mobile-nav-top"><span className="mobile-nav-brand">Lingorain</span><button type="button" aria-label={c.closeMenu} onClick={close}><Icon name="close" width={22} height={22}/></button></div>{user&&<div className="mobile-nav-account"><img src={user.avatar||""} alt="" width={40} height={40}/><div><b>{user.name}</b><span>{user.role==="teacher"?t.teacher:t.student}</span></div></div>}<p className="mobile-nav-kicker">{c.navigation}</p><nav className="mobile-nav-links"><Link href="/assessment" onClick={close}>{c.testNav}<Icon name="arrow" width={18} height={18}/></Link><Link href="/#how-it-works" onClick={close}>{c.howNav}<Icon name="arrow" width={18} height={18}/></Link><Link href="/#faq" onClick={close}>{c.faqNav}<Icon name="arrow" width={18} height={18}/></Link>{user&&<Link href={user.role==="admin"?"/admin":"/dashboard"} onClick={close}>{user.role==="admin"?t.admin:c.learningNav}<Icon name="arrow" width={18} height={18}/></Link>}</nav><div className="mobile-nav-language"><p>{c.language}</p><form action={setLang as unknown as (fd: FormData) => Promise<void>} onSubmit={close}>{LANGS.map(l=><button key={l.code} name="lang" value={l.code} aria-pressed={lang===l.code} className={lang===l.code?"active":""}>{l.code==="en"?"English":l.label}</button>)}</form></div><div className="mobile-nav-actions">{user?<><Link href="/dashboard" onClick={close} className="mobile-nav-primary">{t.dashboard}</Link><form action={logout as unknown as (fd: FormData) => Promise<void>} onSubmit={close}><button type="submit">{t.logout}</button></form></>:<><Link href="/register" onClick={close} className="mobile-nav-primary">{t.register}</Link><Link href="/login" onClick={close}>{t.login}</Link></>}</div><p className="mobile-nav-footer">{c.personal}</p></div></dialog></div>;
+  return <div className="mobile-menu-control"><button type="button" aria-label={c.menu} aria-haspopup="dialog" className="mobile-menu-toggle" onClick={open}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h11" strokeLinecap="round"/></svg></button><dialog ref={dialog} className="mobile-nav-dialog" aria-label={c.navigation} onCancel={()=>{unlock(true);}} onClick={e=>{if(e.target===e.currentTarget)close();}}><div className="mobile-nav-inner"><div className="mobile-nav-top"><span className="mobile-nav-brand">Lingorain</span><button type="button" aria-label={c.closeMenu} onClick={close}><Icon name="close" width={22} height={22}/></button></div>{user&&<div className="mobile-nav-account"><img src={user.avatar||""} alt="" width={40} height={40}/><div><b>{user.name}</b><span>{user.role==="teacher"?t.teacher:t.student}</span></div></div>}<p className="mobile-nav-kicker">{c.navigation}</p><nav className="mobile-nav-links"><Link href="/assessment" onClick={close}>{c.testNav}<Icon name="arrow" width={18} height={18}/></Link><Link href="/#how-it-works" onClick={close}>{c.howNav}<Icon name="arrow" width={18} height={18}/></Link><Link href="/#faq" onClick={close}>{c.faqNav}<Icon name="arrow" width={18} height={18}/></Link>{user&&<Link href={user.role==="admin"?"/admin":"/dashboard"} onClick={close}>{user.role==="admin"?t.admin:c.learningNav}<Icon name="arrow" width={18} height={18}/></Link>}</nav><div className="mobile-nav-language"><p>{c.language}</p><form action={setLang as unknown as (fd: FormData) => Promise<void>} onSubmit={close}>{LANGS.map(l=><button key={l.code} name="lang" value={l.code} aria-pressed={lang===l.code} className={lang===l.code?"active":""}>{l.code==="en"?"English":l.label}</button>)}</form></div><div className="mobile-nav-actions">{user?<><Link href="/dashboard" onClick={close} className="mobile-nav-primary">{t.dashboard}</Link><form action={logout as unknown as (fd: FormData) => Promise<void>} onSubmit={close}><button type="submit">{t.logout}</button></form></>:<><Link href="/register" onClick={close} className="mobile-nav-primary">{t.register}</Link><Link href="/login" onClick={close}>{t.login}</Link></>}</div><p className="mobile-nav-footer">{c.personal}</p></div></dialog></div>;
 }
