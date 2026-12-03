@@ -35,40 +35,49 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Prepare the official Lingorain logo and launcher icons
+      - name: Prepare the official Lingorain splash and original launcher icon
         run: |
           set -euo pipefail
           if ! command -v convert >/dev/null 2>&1; then
             sudo apt-get update
             sudo apt-get install -y imagemagick
           fi
-          LOGO="android-app/app/src/main/res/drawable-nodpi/lingorain_logo.png"
-          mkdir -p "$(dirname "$LOGO")" android-app/app/src/main/assets/public
+
+          # Keep the original in-app launch artwork unchanged.
+          SPLASH="android-app/app/src/main/res/drawable-nodpi/lingorain_logo.png"
+          mkdir -p "$(dirname "$SPLASH")" android-app/app/src/main/assets/public
           curl --fail --location --retry 4 \
             "https://raw.githubusercontent.com/farshadfarpouya0-eng/lingoo/e217ba9d3ae2741f7cc36731dbfc6418e5edafe1/public/lingorain-logo.png" \
-            --output "$LOGO"
-          test -s "$LOGO"
-          cp "$LOGO" android-app/app/src/main/assets/public/lingorain-logo.png
-          convert "$LOGO" -resize 512x512! -strip -quality 90 \
+            --output "$SPLASH"
+          test -s "$SPLASH"
+          cp "$SPLASH" android-app/app/src/main/assets/public/lingorain-logo.png
+          convert "$SPLASH" -resize 512x512! -strip -quality 90 \
             android-app/app/src/main/assets/public/lingorain-logo.webp
 
-          # Legacy launcher icons (Android 7.x and earlier).
+          # Use the exact green Lingorain leaf logo extracted from the user's
+          # previous working APK for every installed launcher icon.
+          ICON_SOURCE="android-app/app/src/main/assets/lingorain-icon.webp"
+          ICON_PNG="android-app/app/src/main/res/drawable-nodpi/lingorain_launcher_icon.png"
+          test -s "$ICON_SOURCE"
+          convert "$ICON_SOURCE" -resize 432x432! -strip "$ICON_PNG"
+
+          # Android 7.x and earlier.
           for spec in "ldpi 36" "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
             set -- $spec
             density="$1"; size="$2"
             dir="android-app/app/src/main/res/mipmap-$density"
             mkdir -p "$dir"
-            convert "$LOGO" -resize "${size}x${size}!" -strip "$dir/ic_launcher.png"
+            convert "$ICON_PNG" -resize "${size}x${size}!" -strip "$dir/ic_launcher.png"
             cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
           done
 
-          # Adaptive foregrounds are the user's actual logo, not Android's robot.
+          # Android 8+ adaptive foregrounds. Same artwork and framing as before.
           for spec in "mdpi 108" "hdpi 162" "xhdpi 216" "xxhdpi 324" "xxxhdpi 432"; do
             set -- $spec
             density="$1"; size="$2"
             dir="android-app/app/src/main/res/mipmap-$density"
             mkdir -p "$dir"
-            convert "$LOGO" -resize "${size}x${size}!" -strip "$dir/ic_launcher_foreground.png"
+            convert "$ICON_PNG" -resize "${size}x${size}!" -strip "$dir/ic_launcher_foreground.png"
           done
 
       - uses: gradle/actions/setup-gradle@v4
@@ -86,6 +95,7 @@ jobs:
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-label:'Lingorain'"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-icon"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump resources "$APK" | grep -q "ic_launcher_foreground"
 
       - uses: actions/upload-artifact@v4
         with:
