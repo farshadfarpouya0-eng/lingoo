@@ -2,7 +2,6 @@
 
 :root{--forest:#143e37;--teal:#226a58;--muted:#708079;--line:#e3e9e4;--paper:#f7f9f6;--warm:#fff7ee;--peach:#f3c6a2;--radius:26px;}
 html{scroll-behavior:auto;scroll-padding-top:90px;}
-html:has(.lingorain-home){scroll-behavior:smooth;}
 body{font-family:Arial,"Noto Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--paper);color:var(--forest);}
 button,a,input,select,summary{ -webkit-tap-highlight-color:transparent;}
 button,summary{cursor:pointer;}
