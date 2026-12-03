@@ -35,50 +35,90 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Prepare the official Lingorain splash and original launcher icon
+      - name: Prepare the original Lingorain splash and launcher assets
         run: |
           set -euo pipefail
-          if ! command -v convert >/dev/null 2>&1; then
+          if ! command -v magick >/dev/null 2>&1; then
             sudo apt-get update
             sudo apt-get install -y imagemagick
           fi
 
-          # Keep the original in-app launch artwork unchanged.
-          SPLASH="android-app/app/src/main/res/drawable-nodpi/lingorain_logo.png"
-          mkdir -p "$(dirname "$SPLASH")" android-app/app/src/main/assets/public
-          curl --fail --location --retry 4 \
-            "https://raw.githubusercontent.com/farshadfarpouya0-eng/lingoo/e217ba9d3ae2741f7cc36731dbfc6418e5edafe1/public/lingorain-logo.png" \
-            --output "$SPLASH"
-          test -s "$SPLASH"
-          cp "$SPLASH" android-app/app/src/main/assets/public/lingorain-logo.png
-          convert "$SPLASH" -resize 512x512! -strip -quality 90 \
-            android-app/app/src/main/assets/public/lingorain-logo.webp
-
-          # Use the exact green Lingorain leaf logo extracted from the user's
-          # previous working APK for every installed launcher icon.
           ICON_SOURCE="android-app/app/src/main/assets/lingorain-icon.webp"
-          ICON_PNG="android-app/app/src/main/res/drawable-nodpi/lingorain_launcher_icon.png"
+          ICON_PNG="android-app/app/src/main/res/drawable-nodpi/lingorain_logo.png"
+          mkdir -p "$(dirname "$ICON_PNG")" android-app/app/src/main/assets/public
           test -s "$ICON_SOURCE"
-          convert "$ICON_SOURCE" -resize 432x432! -strip "$ICON_PNG"
+          magick "$ICON_SOURCE" -resize 432x432! -strip "$ICON_PNG"
+          cp "$ICON_SOURCE" android-app/app/src/main/assets/public/lingorain-logo.webp
 
-          # Android 7.x and earlier.
+          # Launcher assets use the exact green logo recovered from the previous APK.
           for spec in "ldpi 36" "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
             set -- $spec
             density="$1"; size="$2"
             dir="android-app/app/src/main/res/mipmap-$density"
             mkdir -p "$dir"
-            convert "$ICON_PNG" -resize "${size}x${size}!" -strip "$dir/ic_launcher.png"
+            magick "$ICON_PNG" -resize "${size}x${size}!" -strip "$dir/ic_launcher.png"
             cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
           done
-
-          # Android 8+ adaptive foregrounds. Same artwork and framing as before.
           for spec in "mdpi 108" "hdpi 162" "xhdpi 216" "xxhdpi 324" "xxxhdpi 432"; do
             set -- $spec
             density="$1"; size="$2"
             dir="android-app/app/src/main/res/mipmap-$density"
             mkdir -p "$dir"
-            convert "$ICON_PNG" -resize "${size}x${size}!" -strip "$dir/ic_launcher_foreground.png"
+            magick "$ICON_PNG" -resize "${size}x${size}!" -strip "$dir/ic_launcher_foreground.png"
           done
+
+          # Retain the previous native splash resource coverage, including landscape
+          # and night-mode variants, so the rebuilt APK does not drop the old splash.
+          make_splash() {
+            local folder="$1" width="$2" height="$3" logo
+            logo=$(( (width < height ? width : height) * 80 / 100 ))
+            mkdir -p "android-app/app/src/main/res/$folder"
+            magick -size "${width}x${height}" xc:"#fffdf7" \
+              \( "$ICON_PNG" -resize "${logo}x${logo}" \) -gravity center -composite \
+              "android-app/app/src/main/res/$folder/splash.png"
+          }
+          make_night_splash() {
+            local folder="$1" width="$2" height="$3" box
+            box=$(( (width < height ? width : height) * 16 / 100 ))
+            mkdir -p "android-app/app/src/main/res/$folder"
+            magick -size "${width}x${height}" xc:"#050505" \
+              \( -size "${box}x${box}" xc:"#fffdf7" \
+                 \( "$ICON_PNG" -resize "$((box * 88 / 100))x$((box * 88 / 100))" \) \
+                 -gravity center -composite \) -gravity center -composite \
+              "android-app/app/src/main/res/$folder/splash.png"
+          }
+
+          # Original default/portrait splash sizes.
+          make_splash drawable 320 480
+          make_splash drawable-port-ldpi-v4 240 320
+          make_splash drawable-port-mdpi-v4 320 480
+          make_splash drawable-port-hdpi-v4 480 800
+          make_splash drawable-port-xhdpi-v4 720 1280
+          make_splash drawable-port-xxhdpi-v4 960 1600
+          make_splash drawable-port-xxxhdpi-v4 1280 1920
+
+          # Original landscape splash sizes.
+          make_splash drawable-land-ldpi-v4 320 240
+          make_splash drawable-land-mdpi-v4 480 320
+          make_splash drawable-land-hdpi-v4 800 480
+          make_splash drawable-land-xhdpi-v4 1280 720
+          make_splash drawable-land-xxhdpi-v4 1600 960
+          make_splash drawable-land-xxxhdpi-v4 1920 1280
+
+          # Original night-mode splash sizes.
+          make_night_splash drawable-night-v8 320 480
+          make_night_splash drawable-port-night-ldpi-v8 240 320
+          make_night_splash drawable-port-night-mdpi-v8 320 480
+          make_night_splash drawable-port-night-hdpi-v8 480 800
+          make_night_splash drawable-port-night-xhdpi-v8 720 1280
+          make_night_splash drawable-port-night-xxhdpi-v8 960 1600
+          make_night_splash drawable-port-night-xxxhdpi-v8 1280 1920
+          make_night_splash drawable-land-night-ldpi-v8 320 240
+          make_night_splash drawable-land-night-mdpi-v8 480 320
+          make_night_splash drawable-land-night-hdpi-v8 800 480
+          make_night_splash drawable-land-night-xhdpi-v8 1280 720
+          make_night_splash drawable-land-night-xxhdpi-v8 1600 960
+          make_night_splash drawable-land-night-xxxhdpi-v8 1920 1280
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -96,6 +136,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-label:'Lingorain'"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-icon"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump resources "$APK" | grep -q "ic_launcher_foreground"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump resources "$APK" | grep -q "drawable-port-xxxhdpi-v4/splash"
 
       - uses: actions/upload-artifact@v4
         with:

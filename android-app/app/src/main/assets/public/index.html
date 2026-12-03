@@ -7,45 +7,73 @@
   <meta name="mobile-web-app-capable" content="yes">
   <title>Lingorain</title>
   <style>
-    :root{color-scheme:light;--green:#063b36;--cream:#fffdf7}
+    :root{color-scheme:light;--green:#063b36;--mint:#78a98a;--cream:#fffdf7;--nav-h:68px}
     *{box-sizing:border-box}
-    html,body{width:100%;height:100%;margin:0;overflow:hidden;background:var(--cream);color:var(--green);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
-    .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 26px calc(28px + env(safe-area-inset-bottom));text-align:center;background:var(--cream)}
-    .brand{display:block;width:min(84vw,390px);max-height:48vh;height:auto;object-fit:contain;margin:0 auto 28px}
-    .loader{display:flex;align-items:center;justify-content:center;gap:8px;height:20px;margin-bottom:17px}
+    html,body{height:100%;margin:0;background:var(--cream);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+    #app{position:fixed;inset:0;background:var(--cream)}
+    #site{position:absolute;inset:0 0 calc(var(--nav-h) + env(safe-area-inset-bottom)) 0;width:100%;height:calc(100% - var(--nav-h) - env(safe-area-inset-bottom));border:0;background:var(--cream);opacity:0;transition:opacity .28s ease}
+    #app.loaded #site{opacity:1}
+    #welcome{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 26px calc(28px + env(safe-area-inset-bottom));text-align:center;background:var(--cream);transition:opacity .35s ease,visibility .35s ease}
+    #app.loaded #welcome{opacity:0;visibility:hidden;pointer-events:none}
+    .brand{width:min(86vw,440px);height:auto;object-fit:contain;display:block;margin:0 auto 28px;background:transparent}
+    .loader{display:flex;align-items:center;gap:8px;justify-content:center;height:20px;margin-bottom:17px}
     .loader span{width:7px;height:7px;border-radius:50%;background:#7d9d75;animation:bounce .85s infinite ease-in-out}
-    .loader span:nth-child(2){animation-delay:.14s}.loader span:nth-child(3){animation-delay:.28s}
+    .loader span:nth-child(2){animation-delay:.14s}
+    .loader span:nth-child(3){animation-delay:.28s}
     @keyframes bounce{0%,80%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-7px);opacity:1}}
-    .status{min-height:28px;max-width:290px;margin:0;color:#315d50;font-size:15px;font-weight:600;line-height:1.55;letter-spacing:.015em}
-    .foot{position:fixed;right:0;bottom:calc(18px + env(safe-area-inset-bottom));left:0;color:#82948a;font-size:10px;letter-spacing:.24em;text-align:center;pointer-events:none}
+    #status{font-size:15px;line-height:1.55;letter-spacing:.015em;color:#315d50;margin:0;min-height:28px;font-weight:600;max-width:290px;animation:phraseIn .6s ease both}
+    @keyframes phraseIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    #bottom-nav{position:absolute;z-index:4;bottom:0;left:0;right:0;height:calc(var(--nav-h) + env(safe-area-inset-bottom));padding:7px 8px calc(7px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);background:rgba(255,255,250,.97);border-top:1px solid #dfe7dd;box-shadow:0 -5px 22px #0a39300d;backdrop-filter:blur(16px)}
+    .tab{appearance:none;border:0;background:transparent;color:#73847d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:600 10px/1.1 Inter,system-ui,sans-serif;letter-spacing:.01em;cursor:pointer;border-radius:12px}
+    .tab svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .tab.active{color:var(--green)}
+    .tab.active svg{stroke-width:2.2}
+    .tab:active{background:#eaf1e9}
+    @media(min-width:700px){#bottom-nav{left:50%;right:auto;width:min(100%,520px);transform:translateX(-50%);border:1px solid #dfe7dd;border-bottom:0;border-radius:18px 18px 0 0}}
   </style>
 </head>
 <body>
-  <main class="screen" aria-live="polite">
+<div id="app">
+  <main id="welcome" aria-live="polite">
     <img class="brand" src="/lingorain-logo.webp" alt="Lingorain — Learn, Connect, Grow">
     <div class="loader" aria-label="Loading"><span></span><span></span><span></span></div>
-    <p class="status" id="status">A new word opens a new world.</p>
+    <p id="status" aria-live="polite">A new word opens a new world.</p>
   </main>
-  <div class="foot">LEARN · CONNECT · GROW</div>
-  <script>
-    (() => {
-      const status = document.getElementById("status");
-      const phrases = [
-        "A new word opens a new world.",
-        "Learn a little. Grow every day.",
-        "Your next conversation starts here.",
-        "Every language brings us closer.",
-        "Learn. Connect. Grow."
-      ];
-      let phraseIndex = 0;
-      window.setInterval(() => {
-        phraseIndex = (phraseIndex + 1) % phrases.length;
-        status.textContent = phrases[phraseIndex];
-      }, 2400);
-      window.setTimeout(() => {
-        window.location.replace("https://lingorain.vercel.app/");
-      }, 3200);
-    })();
-  </script>
+  <nav id="bottom-nav" aria-label="Main navigation">
+    <button class="tab active" data-path="/" aria-label="Home">
+      <svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Home</span>
+    </button>
+    <button class="tab" data-path="/dashboard" aria-label="Learning">
+      <svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20M8 7h8M8 10h6"/></svg><span>Learning</span>
+    </button>
+    <button class="tab" data-path="/classroom" aria-label="Classes">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="m10 9 5 2.5-5 2.5zM8 21h8m-4-4v4"/></svg><span>Classes</span>
+    </button>
+    <button class="tab" data-path="/login" aria-label="Profile">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profile</span>
+    </button>
+  </nav>
+</div>
+<script>
+  const status=document.getElementById("status");
+  const phrases=[
+    "A new word opens a new world.",
+    "Learn a little. Grow every day.",
+    "Your next conversation starts here.",
+    "Every language brings us closer.",
+    "Learn. Connect. Grow."
+  ];
+  let phraseIndex=0;
+  window.setInterval(()=>{
+    phraseIndex=(phraseIndex+1)%phrases.length;
+    status.style.animation="none";
+    void status.offsetWidth;
+    status.textContent=phrases[phraseIndex];
+    status.style.animation="phraseIn .6s ease both";
+  },2400);
+  // Open the production website as the top-level WebView page.
+  // The site blocks iframe embedding, so it must not be loaded inside an iframe.
+  window.setTimeout(()=>window.location.replace("https://lingorain.vercel.app/"),3200);
+</script>
 </body>
 </html>
