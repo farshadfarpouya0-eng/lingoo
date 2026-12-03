@@ -26,5 +26,5 @@ android {
 }
 
 dependencies {
-    implementation("com.getcapacitor:capacitor-android:7.4.3")
+    implementation("com.capacitorjs:core:7.4.3")
 }
