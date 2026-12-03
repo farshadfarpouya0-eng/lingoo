@@ -185,15 +185,38 @@ jobs:
                   progressParams.topMargin = dp(24);
                   splashContent.addView(progress, progressParams);
                   TextView caption = new TextView(this);
-                  caption.setText("Learn. Connect. Grow.");
+                  caption.setText("A new word opens a new world.");
                   caption.setTextColor(Color.rgb(49,93,80));
-                  caption.setTextSize(14);
-                  caption.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                  caption.setTextSize(23);
+                  caption.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
                   caption.setGravity(Gravity.CENTER);
+                  caption.setMaxWidth(getResources().getDisplayMetrics().widthPixels - dp(48));
+                  caption.setMinHeight(dp(64));
                   LinearLayout.LayoutParams captionParams = new LinearLayout.LayoutParams(
-                      LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                  captionParams.topMargin = dp(14);
+                      LinearLayout.LayoutParams.MATCH_PARENT, dp(76));
+                  captionParams.topMargin = dp(18);
                   splashContent.addView(caption, captionParams);
+                  String[] loadingPhrases = new String[] {
+                      "A new word opens a new world.",
+                      "Learn a little. Grow every day.",
+                      "Your next conversation starts here.",
+                      "Every language brings us closer.",
+                      "Learn. Connect. Grow."
+                  };
+                  final int[] phraseIndex = {0};
+                  Runnable phraseAnimator = new Runnable() {
+                      @Override public void run() {
+                          phraseIndex[0] = (phraseIndex[0] + 1) % loadingPhrases.length;
+                          caption.animate().alpha(0f).translationY(dp(8)).setDuration(180)
+                              .withEndAction(() -> {
+                                  caption.setText(loadingPhrases[phraseIndex[0]]);
+                                  caption.setTranslationY(dp(-8));
+                                  caption.animate().alpha(1f).translationY(0).setDuration(300).start();
+                              }).start();
+                          handler.postDelayed(this, 2100);
+                      }
+                  };
+                  handler.postDelayed(phraseAnimator, 2100);
                   splashOverlay.addView(splashContent, new FrameLayout.LayoutParams(
                       FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                   splashOverlay.setElevation(dp(24));
