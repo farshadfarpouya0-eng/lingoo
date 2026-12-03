@@ -57,10 +57,10 @@ class MainActivity : Activity() {
                     return true
                 }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                    progress.alpha = 1f
+                    progress.setAlpha(1f)
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    progress.alpha = 0f
+                    progress.setAlpha(0f)
                 }
             }
             webChromeClient = WebChromeClient()
