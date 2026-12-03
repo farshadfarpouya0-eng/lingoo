@@ -44,11 +44,13 @@ jobs:
           cp public/lingorain-logo.webp www/lingorain-logo.webp
           python - <<'PY'
           from PIL import Image, ImageOps
+          from pathlib import Path
+          import cairosvg
           logo = Image.open("public/lingorain-logo.webp").convert("RGBA")
-          icon_canvas = Image.new("RGBA", (512, 512), "#143e37")
-          icon_logo = ImageOps.contain(logo, (440, 300), method=Image.Resampling.LANCZOS)
-          icon_canvas.alpha_composite(icon_logo, ((512-icon_logo.width)//2, (512-icon_logo.height)//2))
-          icon_canvas.save("assets/icon.png", optimize=True)
+          icon_svg = Path("public/lingorain-app-icon.svg").read_text()
+          cairosvg.svg2png(bytestring=icon_svg.encode("utf-8"), write_to="/tmp/lingorain-icon.png", output_width=512, output_height=512)
+          icon_image = Image.open("/tmp/lingorain-icon.png").convert("RGBA")
+          icon_image.save("assets/icon.png", optimize=True)
           logo.save("assets/splash.png", optimize=True)
           PY
       - name: Generate Android project and branded assets
@@ -64,26 +66,34 @@ jobs:
           import re
 
           res = Path("android/app/src/main/res")
-          source = Image.open("public/lingorain-logo.webp").convert("RGBA")
-          splash_logo = source
+          from pathlib import Path
+          import re
+          import cairosvg
+
+          logo = Image.open("public/lingorain-logo.webp").convert("RGBA")
           splash_dir = res / "drawable-nodpi"
           splash_dir.mkdir(parents=True, exist_ok=True)
-          splash_logo.save(splash_dir / "lingorain_splash_logo.png", optimize=True)
+          logo.save(splash_dir / "lingorain_splash_logo.png", optimize=True)
 
-          # Keep the complete supplied logo visible; never crop a wide wordmark into a square.
+          # Use the dedicated square app artwork for launcher icons, not the splash wordmark.
+          icon_svg = Path("public/lingorain-app-icon.svg").read_text()
+          cairosvg.svg2png(bytestring=icon_svg.encode("utf-8"), write_to="/tmp/lingorain-icon-full.png", output_width=512, output_height=512)
+          icon_full = Image.open("/tmp/lingorain-icon-full.png").convert("RGBA")
+
+          # Keep the symbol on a transparent foreground for Android adaptive icons.
+          symbol_svg = re.sub(r'<rect[^>]*/>', '', icon_svg, count=1)
+          cairosvg.svg2png(bytestring=symbol_svg.encode("utf-8"), write_to="/tmp/lingorain-icon-symbol.png", output_width=432, output_height=432)
+          symbol = Image.open("/tmp/lingorain-icon-symbol.png").convert("RGBA")
+          foreground = ImageOps.contain(symbol, (360,360), method=Image.Resampling.LANCZOS)
+          canvas = Image.new("RGBA",(432,432),(0,0,0,0))
+          canvas.alpha_composite(foreground,((432-foreground.width)//2,(432-foreground.height)//2))
+
           for density, size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
               folder = res / f"mipmap-{density}"
               folder.mkdir(parents=True, exist_ok=True)
-              logo = ImageOps.contain(source, (int(size*.88), int(size*.60)), method=Image.Resampling.LANCZOS)
-              canvas = Image.new("RGBA", (size,size), "#143e37")
-              canvas.alpha_composite(logo, ((size-logo.width)//2, (size-logo.height)//2))
-              canvas.save(folder / "ic_launcher.png", optimize=True)
-              canvas.save(folder / "ic_launcher_round.png", optimize=True)
-
-          # Adaptive foreground uses the original supplied logo without cropping it.
-          foreground = ImageOps.contain(source, (380,240), method=Image.Resampling.LANCZOS)
-          canvas = Image.new("RGBA",(432,432),(0,0,0,0))
-          canvas.alpha_composite(foreground,((432-foreground.width)//2,(432-foreground.height)//2))
+              legacy = icon_full.resize((size,size), Image.Resampling.LANCZOS)
+              legacy.save(folder / "ic_launcher.png", optimize=True)
+              legacy.save(folder / "ic_launcher_round.png", optimize=True)
           (res/"drawable").mkdir(parents=True,exist_ok=True)
           canvas.save(res/"drawable/ic_launcher_foreground.png", optimize=True)
           (res/"values").mkdir(parents=True,exist_ok=True)
