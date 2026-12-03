@@ -5,18 +5,15 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
-import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.ProgressBar
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
-    private lateinit var progress: ProgressBar
     private val homeUrl = "https://lingorain.vercel.app/"
     private val appHost = "lingorain.vercel.app"
 
@@ -56,24 +53,11 @@ class MainActivity : Activity() {
                     }
                     return true
                 }
-                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                    progress.setAlpha(1f)
-                }
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    progress.setAlpha(0f)
-                }
             }
             webChromeClient = WebChromeClient()
         }
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = true
-            setVisibility(View.VISIBLE)
-        }
         root.addView(webView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        root.addView(progress, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, dp(3)
         ))
         setContentView(root)
         if (savedInstanceState == null) webView.loadUrl(homeUrl) else webView.restoreState(savedInstanceState)
@@ -98,5 +82,4 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
