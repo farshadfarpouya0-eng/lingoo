@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import "./globals.css";
@@ -12,6 +13,7 @@ import MobileMenu from "@/components/MobileMenu";
 import BrandMark from "@/components/BrandMark";
 import PWARegister from "@/components/PWARegister";
 import LaunchExperience from "@/components/LaunchExperience";
+import TabScrollManager from "@/components/TabScrollManager";
 
 export const metadata: Metadata = {
   title: { default: "Lingorain — English for adults & kids", template: "%s · Lingorain" },
@@ -50,6 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="antialiased">
         <PWARegister />
         <LaunchExperience />
+        <Suspense fallback={null}><TabScrollManager /></Suspense>
         <a href="#site-main" className="skip-link">Skip to content</a>
 
         {impersonating && user && (
