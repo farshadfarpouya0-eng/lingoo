@@ -30,10 +30,10 @@ class MainActivity : Activity() {
     private val cream = Color.rgb(255, 253, 247)
     private val activeTint = Color.rgb(230, 241, 235)
     private val tabs = listOf(
-        AppTab("home", "خانه", "/"),
-        AppTab("learn", "یادگیری", "/dashboard"),
-        AppTab("classes", "کلاس‌ها", "/dashboard?tab=lessons"),
-        AppTab("profile", "پروفایل", "/dashboard?tab=profile")
+        AppTab("home", "Home", "/"),
+        AppTab("learn", "Learn", "/dashboard"),
+        AppTab("classes", "Classes", "/dashboard?tab=lessons"),
+        AppTab("profile", "Profile", "/dashboard?tab=profile")
     )
     private var selectedTab = 0
 
@@ -126,7 +126,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setBackgroundColor(cream)
             elevation = dp(12).toFloat()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(10), dp(6), dp(10), dp(6))
         }
         // A subtle separator makes the navigation read as a deliberate app surface.
         bottomBar.background = GradientDrawable().apply {
@@ -134,7 +134,7 @@ class MainActivity : Activity() {
             setStroke(dp(1), Color.rgb(239, 237, 229))
         }
         root.addView(bottomBar, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(76)
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(70)
         ))
         renderBottomBar()
         setContentView(root)
@@ -168,7 +168,7 @@ class MainActivity : Activity() {
             item.addView(NavIconView(this, tab.icon, if (active) green else muted), LinearLayout.LayoutParams(dp(25), dp(25)))
             val label = TextView(this).apply {
                 text = tab.label
-                textSize = 11f
+                textSize = 10.5f
                 gravity = Gravity.CENTER
                 setTextColor(if (active) green else muted)
                 setTypeface(Typeface.DEFAULT, if (active) Typeface.BOLD else Typeface.NORMAL)
