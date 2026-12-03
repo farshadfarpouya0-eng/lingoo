@@ -1,48 +1,94 @@
 name: Build Lingorain Android APK
+
 on:
   workflow_dispatch:
   push:
-    branches: [android-app-shell]
+    branches: [fix/lingorain-original-capacitor-app]
     paths:
       - "android-app/**"
       - ".github/workflows/android-apk.yml"
+
 concurrency:
-  group: lingorain-android-apk
+  group: lingorain-original-capacitor-apk
   cancel-in-progress: true
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools"
-      - name: Prepare official Lingorain logo asset
-        run: |
-          mkdir -p android-app/app/src/main/res/drawable-nodpi
-          curl --fail --location --retry 3 \
-            "https://raw.githubusercontent.com/farshadfarpouya0-eng/lingoo/e217ba9d3ae2741f7cc36731dbfc6418e5edafe1/public/lingorain-logo.png" \
-            --output android-app/app/src/main/res/drawable-nodpi/lingorain_logo.png
-          test -s android-app/app/src/main/res/drawable-nodpi/lingorain_logo.png
+
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Prepare the official Lingorain logo and launcher icons
+        run: |
+          set -euo pipefail
+          if ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y imagemagick
+          fi
+          LOGO="android-app/app/src/main/res/drawable-nodpi/lingorain_logo.png"
+          mkdir -p "$(dirname "$LOGO")" android-app/app/src/main/assets/public
+          curl --fail --location --retry 4 \
+            "https://raw.githubusercontent.com/farshadfarpouya0-eng/lingoo/e217ba9d3ae2741f7cc36731dbfc6418e5edafe1/public/lingorain-logo.png" \
+            --output "$LOGO"
+          test -s "$LOGO"
+          cp "$LOGO" android-app/app/src/main/assets/public/lingorain-logo.png
+          convert "$LOGO" -resize 512x512! -strip -quality 90 \
+            android-app/app/src/main/assets/public/lingorain-logo.webp
+
+          # Legacy launcher icons (Android 7.x and earlier).
+          for spec in "ldpi 36" "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $spec
+            density="$1"; size="$2"
+            dir="android-app/app/src/main/res/mipmap-$density"
+            mkdir -p "$dir"
+            convert "$LOGO" -resize "${size}x${size}!" -strip "$dir/ic_launcher.png"
+            cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
+          done
+
+          # Adaptive foregrounds are the user's actual logo, not Android's robot.
+          for spec in "mdpi 108" "hdpi 162" "xhdpi 216" "xxhdpi 324" "xxxhdpi 432"; do
+            set -- $spec
+            density="$1"; size="$2"
+            dir="android-app/app/src/main/res/mipmap-$density"
+            mkdir -p "$dir"
+            convert "$LOGO" -resize "${size}x${size}!" -strip "$dir/ic_launcher_foreground.png"
+          done
+
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
-      - name: Build debug APK
+          gradle-version: "8.13"
+
+      - name: Build original Capacitor app
         working-directory: android-app
-        run: gradle :app:assembleDebug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Verify the generated APK
+        run: |
+          set -euo pipefail
+          APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-label:'Lingorain'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-icon"
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: lingorain-debug-apk
+          name: lingorain-original-capacitor-debug-apk
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

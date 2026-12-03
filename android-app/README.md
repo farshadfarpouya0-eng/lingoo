@@ -1,8 +1,15 @@
 # Lingorain Android app
 
-This is a standalone Android wrapper project. It is intentionally isolated under `android-app/` on branch `android-app-shell`; it does not change the production branch, Vercel settings, deployment configuration, domain, or environment variables.
+This branch restores the original Capacitor-based Android app rather than the
+temporary minimal WebView shell.
 
-## Build
-Open this directory in Android Studio (JDK 17; Android Gradle Plugin 8.6.1) and build the `:app` debug or release variant.
+- Application ID remains `com.lingorain.app`.
+- The original branded launch screen is kept and hands off to
+  `https://lingorain.vercel.app/`.
+- Launcher icons are generated from the official `public/lingorain-logo.png`.
+- Adaptive icon resources explicitly use `@mipmap/ic_launcher_foreground`,
+  avoiding the default Android robot foreground.
+- Android SDK 24+ is supported.
 
-The launcher artwork is pending the final user-provided logo. Do not ship the temporary launcher asset as the final app icon.
+The app build is isolated on this branch. It does not change the production
+Vercel settings or the `main` branch.
