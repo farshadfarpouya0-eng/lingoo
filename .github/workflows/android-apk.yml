@@ -36,7 +36,7 @@ jobs:
       - name: Install Capacitor toolchain
         run: npm install --no-save --package-lock=false @capacitor/core @capacitor/android @capacitor/cli @capacitor/splash-screen @capacitor/status-bar @capacitor/assets
       - name: Install image tooling
-        run: python -m pip install --disable-pip-version-check Pillow CairoSVG
+        run: python -m pip install --disable-pip-version-check Pillow
       - name: Prepare app assets
         run: |
           mkdir -p www assets
@@ -44,13 +44,12 @@ jobs:
           cp public/lingorain-logo.webp www/lingorain-logo.webp
           python - <<'PY'
           from PIL import Image, ImageOps
-          from pathlib import Path
-          import cairosvg
           logo = Image.open("public/lingorain-logo.webp").convert("RGBA")
-          icon_svg = Path("public/lingorain-launcher-icon.svg").read_text()
-          cairosvg.svg2png(bytestring=icon_svg.encode("utf-8"), write_to="/tmp/lingorain-icon.png", output_width=512, output_height=512)
-          icon_image = Image.open("/tmp/lingorain-icon.png").convert("RGBA")
-          icon_image.save("assets/icon.png", optimize=True)
+          # Use the repository's original Lingorain artwork directly, not a traced substitute.
+          background = Image.new("RGBA", (512, 512), (255, 253, 247, 255))
+          artwork = ImageOps.contain(logo, (420, 420), method=Image.Resampling.LANCZOS)
+          background.alpha_composite(artwork, ((512-artwork.width)//2, (512-artwork.height)//2))
+          background.save("assets/icon.png", optimize=True)
           logo.save("assets/splash.png", optimize=True)
           PY
       - name: Generate Android project and branded assets
@@ -75,18 +74,13 @@ jobs:
           splash_dir.mkdir(parents=True, exist_ok=True)
           logo.save(splash_dir / "lingorain_splash_logo.png", optimize=True)
 
-          # Use the dedicated square app artwork for launcher icons, not the splash wordmark.
-          icon_svg = Path("public/lingorain-launcher-icon.svg").read_text()
-          cairosvg.svg2png(bytestring=icon_svg.encode("utf-8"), write_to="/tmp/lingorain-icon-full.png", output_width=512, output_height=512)
-          icon_full = Image.open("/tmp/lingorain-icon-full.png").convert("RGBA")
-
-          # Keep the symbol on a transparent foreground for Android adaptive icons.
-          symbol_svg = re.sub(r'<rect[^>]*/>', '', icon_svg, count=1)
-          cairosvg.svg2png(bytestring=symbol_svg.encode("utf-8"), write_to="/tmp/lingorain-icon-symbol.png", output_width=432, output_height=432)
-          symbol = Image.open("/tmp/lingorain-icon-symbol.png").convert("RGBA")
-          foreground = ImageOps.contain(symbol, (360,360), method=Image.Resampling.LANCZOS)
+          # Generate both launcher variants from the original Lingorain logo asset.
+          icon_full = Image.new("RGBA", (512,512), (255,253,247,255))
+          artwork = ImageOps.contain(logo, (420,420), method=Image.Resampling.LANCZOS)
+          icon_full.alpha_composite(artwork, ((512-artwork.width)//2,(512-artwork.height)//2))
+          foreground_art = ImageOps.contain(logo, (360,360), method=Image.Resampling.LANCZOS)
           canvas = Image.new("RGBA",(432,432),(0,0,0,0))
-          canvas.alpha_composite(foreground,((432-foreground.width)//2,(432-foreground.height)//2))
+          canvas.alpha_composite(foreground_art,((432-foreground_art.width)//2,(432-foreground_art.height)//2))
 
           for density, size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
               folder = res / f"mipmap-{density}"
