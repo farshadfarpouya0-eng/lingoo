@@ -1,10 +1,13 @@
 export function validateHostedEnvironment(provider) {
   const problems = [];
   const warnings = [];
-  // A Vercel Preview build of a branch does not inherit Production-only variables.
-  // Report those clearly, but only block the build for a Production deployment so a
-  // branch preview can still compile and be reviewed.
-  const strict = (process.env.VERCEL_ENV ?? "production") === "production";
+  // Vercel sets VERCEL_ENV to "production" only for production deployments.
+  // Preview builds must remain buildable without production-only secrets. If the
+  // variable is unexpectedly absent, do not silently treat a Preview as Production.
+  // Non-Vercel hosted builds retain the strict default.
+  const strict = provider === "Vercel"
+    ? process.env.VERCEL_ENV === "production"
+    : true;
   const scopeHint = provider === "Netlify" ? "Set it in Netlify with Builds and Functions scopes." : "Set it in Vercel for the intended deployment environment, then redeploy.";
   const required = name => {
     const value = process.env[name];
@@ -41,7 +44,7 @@ export function validateHostedEnvironment(provider) {
     } catch { problems.push("APP_URL must be a valid HTTPS origin."); }
   }
   if (Boolean(process.env.STRIPE_SECRET_KEY) !== Boolean(process.env.STRIPE_WEBHOOK_SECRET)) problems.push("Configure both Stripe secrets, or leave both unset. Partial payment configuration is unsafe.");
-  if (process.env.JITSI_DOMAIN && !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/i.test(process.env.JITSI_DOMAIN)) problems.push("JITSI_DOMAIN must be a hostname, without a protocol or path.");
+  if (process.env.JITSI_DOMAIN && !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,63}$/i.test(process.env.JITSI_DOMAIN)) problems.push("JITSI_DOMAIN must be a hostname, without a protocol or path.");
   if (Boolean(process.env.SUPABASE_URL) !== Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY)) problems.push("Configure both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, or leave both unset.");
   if (!process.env.SUPABASE_URL) warnings.push("Private material/document uploads will not work until private Supabase Storage is configured.");
   if (Boolean(process.env.RESEND_API_KEY) !== Boolean(process.env.RESEND_FROM)) problems.push("Configure both RESEND_API_KEY and RESEND_FROM, or leave both unset.");
