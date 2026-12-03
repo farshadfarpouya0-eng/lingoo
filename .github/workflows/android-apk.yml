@@ -10,6 +10,8 @@ on:
       - "android-app/**"
       - "public/lingorain-logo.webp"
       - "public/lingorain-launcher-icon.svg"
+      - "src/components/MobileMenu.tsx"
+      - "src/app/globals.css"
   workflow_dispatch:
 
 permissions:
@@ -259,6 +261,10 @@ jobs:
                   item.setOnClickListener(v -> {
                       selectedTab = index;
                       refreshTabStyles();
+                      // A native tab change must start the destination at the top;
+                      // WebView can otherwise carry the previous page scroll offset.
+                      appWebView.evaluateJavascript("window.scrollTo(0,0);document.documentElement.scrollTop=0;document.body.scrollTop=0;", null);
+                      appWebView.scrollTo(0, 0);
                       appWebView.loadUrl(url);
                   });
                   bottomNavigation.addView(item, new LinearLayout.LayoutParams(0, dp(60), 1f));
