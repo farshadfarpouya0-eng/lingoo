@@ -87,13 +87,13 @@ jobs:
           # Explicitly point Android at the generated branded launcher assets.
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           xml = manifest.read_text()
-          app = re.search(r'<application\\b[^>]*>', xml)
+          app = re.search(r'<application\b[^>]*>', xml)
           if not app:
               raise SystemExit("AndroidManifest.xml has no application element")
           tag = app.group(0)
           for attr, value in [("android:icon", "@mipmap/ic_launcher"), ("android:roundIcon", "@mipmap/ic_launcher_round")]:
-              if re.search(r'\\b' + re.escape(attr) + r'=', tag):
-                  tag = re.sub(r'\\b' + re.escape(attr) + r'="[^"]*"', f'{attr}="{value}"', tag)
+              if re.search(r'\b' + re.escape(attr) + r'=', tag):
+                  tag = re.sub(r'\b' + re.escape(attr) + r'="[^"]*"', f'{attr}="{value}"', tag)
               else:
                   tag = tag[:-1] + f' {attr}="{value}">'
           manifest.write_text(xml[:app.start()] + tag + xml[app.end():])
@@ -104,7 +104,6 @@ jobs:
 
           import android.graphics.Color;
           import android.graphics.Typeface;
-          import android.graphics.drawable.GradientDrawable;
           import android.os.Bundle;
           import android.view.Gravity;
           import android.view.View;
