@@ -9,7 +9,7 @@ on:
       - "capacitor.config.ts"
       - "android-app/**"
       - "public/lingorain-logo.webp"
-      - "public/lingorain-app-icon.svg"
+      - "public/lingorain-launcher-icon.svg"
   workflow_dispatch:
 
 permissions:
@@ -47,7 +47,7 @@ jobs:
           from pathlib import Path
           import cairosvg
           logo = Image.open("public/lingorain-logo.webp").convert("RGBA")
-          icon_svg = Path("public/lingorain-app-icon.svg").read_text()
+          icon_svg = Path("public/lingorain-launcher-icon.svg").read_text()
           cairosvg.svg2png(bytestring=icon_svg.encode("utf-8"), write_to="/tmp/lingorain-icon.png", output_width=512, output_height=512)
           icon_image = Image.open("/tmp/lingorain-icon.png").convert("RGBA")
           icon_image.save("assets/icon.png", optimize=True)
@@ -76,7 +76,7 @@ jobs:
           logo.save(splash_dir / "lingorain_splash_logo.png", optimize=True)
 
           # Use the dedicated square app artwork for launcher icons, not the splash wordmark.
-          icon_svg = Path("public/lingorain-app-icon.svg").read_text()
+          icon_svg = Path("public/lingorain-launcher-icon.svg").read_text()
           cairosvg.svg2png(bytestring=icon_svg.encode("utf-8"), write_to="/tmp/lingorain-icon-full.png", output_width=512, output_height=512)
           icon_full = Image.open("/tmp/lingorain-icon-full.png").convert("RGBA")
 
@@ -232,6 +232,9 @@ jobs:
                   splashOverlay.setElevation(dp(24));
                   root.addView(splashOverlay, new FrameLayout.LayoutParams(
                       FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                  // Start watching the initial WebView navigation as well; the JS bridge may
+                  // be injected after the local shell page has already begun loading.
+                  waitForWebsite();
               }
 
               private GradientDrawable rounded(int color, int radius, int strokeColor, int strokeWidth) {
