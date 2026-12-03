@@ -13,3 +13,5 @@ temporary minimal WebView shell.
 
 The app build is isolated on this branch. It does not change the production
 Vercel settings or the `main` branch.
+
+Build dependency: Capacitor Android Core 7.4.3 (`com.capacitorjs:core`).
