@@ -1,8 +1,7 @@
 <resources>
-    <style name="SplashTheme" parent="@android:style/Theme.SplashScreen">
+    <style name="SplashTheme" parent="@style/AppTheme">
         <item name="android:windowSplashScreenBackground">#0D1426</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/lingorain_logo</item>
         <item name="android:windowSplashScreenIconBackgroundColor">#0D1426</item>
-        <item name="android:postSplashScreenTheme">@style/AppTheme</item>
     </style>
 </resources>
