@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f8f8f2">
+  <meta name="theme-color" content="#fffdf7">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Lingorain</title>
   <style>
@@ -15,7 +15,7 @@
     #app.loaded #site{opacity:1}
     #welcome{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 26px calc(28px + env(safe-area-inset-bottom));text-align:center;background:var(--cream);transition:opacity .35s ease,visibility .35s ease}
     #app.loaded #welcome{opacity:0;visibility:hidden;pointer-events:none}
-     .brand{width:min(86vw,440px);height:auto;object-fit:contain;display:block;margin:0 auto 28px;background:var(--cream);mix-blend-mode:multiply;}
+    .brand{width:min(86vw,440px);height:auto;object-fit:contain;display:block;margin:0 auto 28px;background:transparent;}
     .loader{display:flex;align-items:center;gap:8px;justify-content:center;height:20px;margin-bottom:17px}
     .loader span{width:7px;height:7px;border-radius:50%;background:#7d9d75;animation:bounce .85s infinite ease-in-out}
     .loader span:nth-child(2){animation-delay:.14s}.loader span:nth-child(3){animation-delay:.28s}
@@ -37,7 +37,6 @@
     <div class="loader" aria-label="Loading"><span></span><span></span><span></span></div>
     <p id="status" aria-live="polite">A new word opens a new world.</p>
   </main>
-  <iframe id="site" title="Lingorain" allow="camera; microphone; autoplay; fullscreen; clipboard-read; clipboard-write; geolocation" referrerpolicy="strict-origin-when-cross-origin"></iframe>
   <nav id="bottom-nav" aria-label="Main navigation">
     <button class="tab active" data-path="/" aria-label="Home">
       <svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Home</span>
@@ -54,35 +53,25 @@
   </nav>
 </div>
 <script>
-  const app=document.getElementById("app");
-  const frame=document.getElementById("site");
   const status=document.getElementById("status");
-  const base="https://lingorain.vercel.app";
-  let loadedOnce=false;
-  function showSite(path="/"){
-    status.textContent="Getting Lingorain ready...";
-    frame.src=base+path;
-  }
-  frame.addEventListener("load",()=>{
-    if(loadedOnce)return;
-    loadedOnce=true;
-    // Keep the branded loading screen above the embedded site until its document load completes.
-    window.setTimeout(()=>app.classList.add("loaded"),1800);
-  });
-  document.querySelectorAll(".tab").forEach(tab=>{
-    tab.addEventListener("click",()=>{
-      document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
-      tab.classList.add("active");
-      const path=tab.dataset.path;
-      if(loadedOnce){
-        frame.src=base+path;
-      }else{
-        showSite(path);
-      }
-    });
-  });
-  // Start loading immediately behind the branded splash; no browser chrome or manual Enter button.
-  showSite("/");
+  const phrases=[
+    "A new word opens a new world.",
+    "Learn a little. Grow every day.",
+    "Your next conversation starts here.",
+    "Every language brings us closer.",
+    "Learn. Connect. Grow."
+  ];
+  let phraseIndex=0;
+  window.setInterval(()=>{
+    phraseIndex=(phraseIndex+1)%phrases.length;
+    status.style.animation="none";
+    void status.offsetWidth;
+    status.textContent=phrases[phraseIndex];
+    status.style.animation="phraseIn .6s ease both";
+  },2400);
+  // Open the production website as the top-level WebView page.
+  // The site blocks iframe embedding, so it must not be loaded inside an iframe.
+  window.setTimeout(()=>window.location.replace("https://lingorain.vercel.app/"),3200);
 </script>
 </body>
 </html>
