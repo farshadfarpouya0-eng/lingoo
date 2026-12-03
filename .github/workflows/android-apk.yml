@@ -11,6 +11,8 @@ on:
       - "public/lingorain-logo.webp"
       - "public/lingorain-launcher-icon.svg"
       - "src/components/MobileMenu.tsx"
+      - "src/components/TabScrollManager.tsx"
+      - "src/app/layout.tsx"
       - "src/app/globals.css"
   workflow_dispatch:
 
