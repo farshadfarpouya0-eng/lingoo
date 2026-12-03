@@ -43,11 +43,12 @@ jobs:
           cp android-app/www/index.html www/index.html
           cp public/lingorain-logo.webp www/lingorain-logo.webp
           python - <<'PY'
-          from PIL import Image
-          import cairosvg
+          from PIL import Image, ImageOps
           logo = Image.open("public/lingorain-logo.webp").convert("RGBA")
-          cairosvg.svg2png(url="public/lingorain-app-icon.svg", write_to="/tmp/lingorain-icon.png", output_width=512, output_height=512)
-          Image.open("/tmp/lingorain-icon.png").convert("RGBA").save("assets/icon.png", optimize=True)
+          icon_canvas = Image.new("RGBA", (512, 512), "#143e37")
+          icon_logo = ImageOps.contain(logo, (440, 300), method=Image.Resampling.LANCZOS)
+          icon_canvas.alpha_composite(icon_logo, ((512-icon_logo.width)//2, (512-icon_logo.height)//2))
+          icon_canvas.save("assets/icon.png", optimize=True)
           logo.save("assets/splash.png", optimize=True)
           PY
       - name: Generate Android project and branded assets
@@ -60,12 +61,11 @@ jobs:
           python - <<'PY'
           from PIL import Image, ImageOps
           from pathlib import Path
-          import re, cairosvg
+          import re
 
           res = Path("android/app/src/main/res")
-          cairosvg.svg2png(url="public/lingorain-app-icon.svg", write_to="/tmp/lingorain-launcher.png", output_width=512, output_height=512)
-          source = Image.open("/tmp/lingorain-launcher.png").convert("RGBA")
-          splash_logo = Image.open("public/lingorain-logo.webp").convert("RGBA")
+          source = Image.open("public/lingorain-logo.webp").convert("RGBA")
+          splash_logo = source
           splash_dir = res / "drawable-nodpi"
           splash_dir.mkdir(parents=True, exist_ok=True)
           splash_logo.save(splash_dir / "lingorain_splash_logo.png", optimize=True)
@@ -74,24 +74,20 @@ jobs:
           for density, size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
               folder = res / f"mipmap-{density}"
               folder.mkdir(parents=True, exist_ok=True)
-              logo = ImageOps.contain(source, (int(size*.78), int(size*.78)), method=Image.Resampling.LANCZOS)
-              canvas = Image.new("RGBA", (size,size), "#FFFDF7")
+              logo = ImageOps.contain(source, (int(size*.88), int(size*.60)), method=Image.Resampling.LANCZOS)
+              canvas = Image.new("RGBA", (size,size), "#143e37")
               canvas.alpha_composite(logo, ((size-logo.width)//2, (size-logo.height)//2))
               canvas.save(folder / "ic_launcher.png", optimize=True)
               canvas.save(folder / "ic_launcher_round.png", optimize=True)
 
-          # Adaptive icon foreground must be transparent; the launcher background is a separate layer.
-          icon_svg = Path("public/lingorain-app-icon.svg").read_text()
-          icon_svg = re.sub(r'<rect[^>]*/>', '', icon_svg, count=1)
-          cairosvg.svg2png(bytestring=icon_svg.encode(), write_to="/tmp/lingorain-foreground.png", output_width=432, output_height=432)
-          foreground_source = Image.open("/tmp/lingorain-foreground.png").convert("RGBA")
-          foreground = ImageOps.contain(foreground_source, (330,330), method=Image.Resampling.LANCZOS)
+          # Adaptive foreground uses the original supplied logo without cropping it.
+          foreground = ImageOps.contain(source, (380,240), method=Image.Resampling.LANCZOS)
           canvas = Image.new("RGBA",(432,432),(0,0,0,0))
           canvas.alpha_composite(foreground,((432-foreground.width)//2,(432-foreground.height)//2))
           (res/"drawable").mkdir(parents=True,exist_ok=True)
           canvas.save(res/"drawable/ic_launcher_foreground.png", optimize=True)
           (res/"values").mkdir(parents=True,exist_ok=True)
-          (res/"values/ic_launcher_background.xml").write_text('<resources><color name="ic_launcher_background">#FFFDF7</color></resources>')
+          (res/"values/ic_launcher_background.xml").write_text('<resources><color name="ic_launcher_background">#143e37</color></resources>')
           (res/"mipmap-anydpi-v26").mkdir(parents=True,exist_ok=True)
           adaptive='<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>'
           (res/"mipmap-anydpi-v26/ic_launcher.xml").write_text(adaptive)
