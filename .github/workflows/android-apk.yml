@@ -52,31 +52,136 @@ jobs:
           npx cap add android
           npx capacitor-assets generate --android
           npx cap sync android
-      - name: Force official Lingorain launcher icon
+      - name: Force official Lingorain launcher icon and native app shell
         run: |
           python - <<'PY'
           from PIL import Image, ImageOps
           from pathlib import Path
+          import re
+
           res = Path("android/app/src/main/res")
           source = Image.open("public/lingorain-logo.webp").convert("RGBA")
+
+          # Keep the complete supplied logo visible; never crop a wide wordmark into a square.
           for density, size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
               folder = res / f"mipmap-{density}"
               folder.mkdir(parents=True, exist_ok=True)
-              icon = ImageOps.fit(source, (size,size), method=Image.Resampling.LANCZOS, centering=(0.5,0.5))
-              icon.save(folder / "ic_launcher.png")
-              icon.save(folder / "ic_launcher_round.png")
-          foreground = ImageOps.contain(source, (360,360), method=Image.Resampling.LANCZOS)
+              logo = ImageOps.contain(source, (int(size*.78), int(size*.78)), method=Image.Resampling.LANCZOS)
+              canvas = Image.new("RGBA", (size,size), "#FFFDF7")
+              canvas.alpha_composite(logo, ((size-logo.width)//2, (size-logo.height)//2))
+              canvas.save(folder / "ic_launcher.png", optimize=True)
+              canvas.save(folder / "ic_launcher_round.png", optimize=True)
+
+          foreground = ImageOps.contain(source, (330,330), method=Image.Resampling.LANCZOS)
           canvas = Image.new("RGBA",(432,432),(0,0,0,0))
           canvas.alpha_composite(foreground,((432-foreground.width)//2,(432-foreground.height)//2))
           (res/"drawable").mkdir(parents=True,exist_ok=True)
-          canvas.save(res/"drawable/ic_launcher_foreground.png")
+          canvas.save(res/"drawable/ic_launcher_foreground.png", optimize=True)
           (res/"values").mkdir(parents=True,exist_ok=True)
           (res/"values/ic_launcher_background.xml").write_text('<resources><color name="ic_launcher_background">#FFFDF7</color></resources>')
           (res/"mipmap-anydpi-v26").mkdir(parents=True,exist_ok=True)
-          xml='<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>'
-          (res/"mipmap-anydpi-v26/ic_launcher.xml").write_text(xml)
-          (res/"mipmap-anydpi-v26/ic_launcher_round.xml").write_text(xml)
+          adaptive='<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>'
+          (res/"mipmap-anydpi-v26/ic_launcher.xml").write_text(adaptive)
+          (res/"mipmap-anydpi-v26/ic_launcher_round.xml").write_text(adaptive)
+
+          # Explicitly point Android at the generated branded launcher assets.
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          xml = manifest.read_text()
+          app = re.search(r'<application\\b[^>]*>', xml)
+          if not app:
+              raise SystemExit("AndroidManifest.xml has no application element")
+          tag = app.group(0)
+          for attr, value in [("android:icon", "@mipmap/ic_launcher"), ("android:roundIcon", "@mipmap/ic_launcher_round")]:
+              if re.search(r'\\b' + re.escape(attr) + r'=', tag):
+                  tag = re.sub(r'\\b' + re.escape(attr) + r'="[^"]*"', f'{attr}="{value}"', tag)
+              else:
+                  tag = tag[:-1] + f' {attr}="{value}">'
+          manifest.write_text(xml[:app.start()] + tag + xml[app.end():])
           PY
+          mkdir -p android/app/src/main/java/com/lingorain/app
+          cat > android/app/src/main/java/com/lingorain/app/MainActivity.java <<'JAVA'
+          package com.lingorain.app;
+
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Bundle;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebView;
+          import android.widget.FrameLayout;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              private LinearLayout bottomNavigation;
+              private WebView appWebView;
+
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  appWebView = getBridge().getWebView();
+                  appWebView.addJavascriptInterface(new NativeShellBridge(), "LingorainNative");
+
+                  FrameLayout root = findViewById(android.R.id.content);
+                  bottomNavigation = new LinearLayout(this);
+                  bottomNavigation.setOrientation(LinearLayout.HORIZONTAL);
+                  bottomNavigation.setGravity(Gravity.CENTER);
+                  bottomNavigation.setBackgroundColor(Color.rgb(255,253,247));
+                  bottomNavigation.setElevation(dp(12));
+                  bottomNavigation.setVisibility(View.GONE);
+
+                  addTab("⌂", "Home", "https://lingorain.vercel.app/");
+                  addTab("▤", "Learning", "https://lingorain.vercel.app/dashboard");
+                  addTab("▣", "Classes", "https://lingorain.vercel.app/dashboard?tab=lessons");
+                  addTab("●", "Profile", "https://lingorain.vercel.app/dashboard?tab=profile");
+
+                  FrameLayout.LayoutParams navParams = new FrameLayout.LayoutParams(
+                      FrameLayout.LayoutParams.MATCH_PARENT, dp(68), Gravity.BOTTOM);
+                  root.addView(bottomNavigation, navParams);
+                  appWebView.setPadding(0, 0, 0, dp(68));
+                  appWebView.setClipToPadding(false);
+              }
+
+              private void addTab(String symbol, String label, String url) {
+                  LinearLayout item = new LinearLayout(this);
+                  item.setOrientation(LinearLayout.VERTICAL);
+                  item.setGravity(Gravity.CENTER);
+                  item.setClickable(true);
+                  item.setFocusable(true);
+                  item.setBackgroundResource(android.R.drawable.list_selector_background);
+                  TextView icon = new TextView(this);
+                  icon.setText(symbol);
+                  icon.setTextSize(23);
+                  icon.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                  icon.setTextColor(Color.rgb(6,59,54));
+                  icon.setGravity(Gravity.CENTER);
+                  TextView title = new TextView(this);
+                  title.setText(label);
+                  title.setTextSize(10);
+                  title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                  title.setTextColor(Color.rgb(49,93,80));
+                  title.setGravity(Gravity.CENTER);
+                  item.addView(icon);
+                  item.addView(title);
+                  item.setOnClickListener(v -> appWebView.loadUrl(url));
+                  bottomNavigation.addView(item, new LinearLayout.LayoutParams(0, dp(68), 1f));
+              }
+
+              private int dp(float value) {
+                  return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
+              }
+
+              private final class NativeShellBridge {
+                  @JavascriptInterface
+                  public void showNavigation() {
+                      runOnUiThread(() -> bottomNavigation.setVisibility(View.VISIBLE));
+                  }
+              }
+          }
+          JAVA
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
