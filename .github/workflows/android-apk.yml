@@ -9,6 +9,7 @@ on:
       - "capacitor.config.ts"
       - "android-app/**"
       - "public/lingorain-logo.webp"
+      - "public/lingorain-app-icon.svg"
   workflow_dispatch:
 
 permissions:
@@ -35,7 +36,7 @@ jobs:
       - name: Install Capacitor toolchain
         run: npm install --no-save --package-lock=false @capacitor/core @capacitor/android @capacitor/cli @capacitor/splash-screen @capacitor/status-bar @capacitor/assets
       - name: Install image tooling
-        run: python -m pip install --disable-pip-version-check Pillow
+        run: python -m pip install --disable-pip-version-check Pillow CairoSVG
       - name: Prepare app assets
         run: |
           mkdir -p www assets
@@ -43,8 +44,10 @@ jobs:
           cp public/lingorain-logo.webp www/lingorain-logo.webp
           python - <<'PY'
           from PIL import Image
+          import cairosvg
           logo = Image.open("public/lingorain-logo.webp").convert("RGBA")
-          logo.save("assets/icon.png", optimize=True)
+          cairosvg.svg2png(url="public/lingorain-app-icon.svg", write_to="/tmp/lingorain-icon.png", output_width=512, output_height=512)
+          Image.open("/tmp/lingorain-icon.png").convert("RGBA").save("assets/icon.png", optimize=True)
           logo.save("assets/splash.png", optimize=True)
           PY
       - name: Generate Android project and branded assets
@@ -57,10 +60,15 @@ jobs:
           python - <<'PY'
           from PIL import Image, ImageOps
           from pathlib import Path
-          import re
+          import re, cairosvg
 
           res = Path("android/app/src/main/res")
-          source = Image.open("public/lingorain-logo.webp").convert("RGBA")
+          cairosvg.svg2png(url="public/lingorain-app-icon.svg", write_to="/tmp/lingorain-launcher.png", output_width=512, output_height=512)
+          source = Image.open("/tmp/lingorain-launcher.png").convert("RGBA")
+          splash_logo = Image.open("public/lingorain-logo.webp").convert("RGBA")
+          splash_dir = res / "drawable-nodpi"
+          splash_dir.mkdir(parents=True, exist_ok=True)
+          splash_logo.save(splash_dir / "lingorain_splash_logo.png", optimize=True)
 
           # Keep the complete supplied logo visible; never crop a wide wordmark into a square.
           for density, size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
@@ -72,7 +80,12 @@ jobs:
               canvas.save(folder / "ic_launcher.png", optimize=True)
               canvas.save(folder / "ic_launcher_round.png", optimize=True)
 
-          foreground = ImageOps.contain(source, (330,330), method=Image.Resampling.LANCZOS)
+          # Adaptive icon foreground must be transparent; the launcher background is a separate layer.
+          icon_svg = Path("public/lingorain-app-icon.svg").read_text()
+          icon_svg = re.sub(r'<rect[^>]*/>', '', icon_svg, count=1)
+          cairosvg.svg2png(bytestring=icon_svg.encode(), write_to="/tmp/lingorain-foreground.png", output_width=432, output_height=432)
+          foreground_source = Image.open("/tmp/lingorain-foreground.png").convert("RGBA")
+          foreground = ImageOps.contain(foreground_source, (330,330), method=Image.Resampling.LANCZOS)
           canvas = Image.new("RGBA",(432,432),(0,0,0,0))
           canvas.alpha_composite(foreground,((432-foreground.width)//2,(432-foreground.height)//2))
           (res/"drawable").mkdir(parents=True,exist_ok=True)
@@ -102,21 +115,36 @@ jobs:
           cat > android/app/src/main/java/com/lingorain/app/MainActivity.java <<'JAVA'
           package com.lingorain.app;
 
+          import android.animation.Animator;
+          import android.animation.AnimatorListenerAdapter;
+          import android.graphics.Canvas;
           import android.graphics.Color;
+          import android.graphics.Paint;
+          import android.graphics.Path;
+          import android.graphics.RectF;
           import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
           import android.os.Bundle;
+          import android.os.Handler;
+          import android.os.Looper;
           import android.view.Gravity;
           import android.view.View;
           import android.webkit.JavascriptInterface;
           import android.webkit.WebView;
           import android.widget.FrameLayout;
+          import android.widget.ImageView;
           import android.widget.LinearLayout;
+          import android.widget.ProgressBar;
           import android.widget.TextView;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
               private LinearLayout bottomNavigation;
               private WebView appWebView;
+              private FrameLayout splashOverlay;
+              private int selectedTab = 0;
+              private final Handler handler = new Handler(Looper.getMainLooper());
+              private int loadChecks = 0;
 
               @Override
               public void onCreate(Bundle savedInstanceState) {
@@ -128,55 +156,179 @@ jobs:
                   bottomNavigation = new LinearLayout(this);
                   bottomNavigation.setOrientation(LinearLayout.HORIZONTAL);
                   bottomNavigation.setGravity(Gravity.CENTER);
-                  bottomNavigation.setBackgroundColor(Color.rgb(255,253,247));
-                  bottomNavigation.setElevation(dp(12));
+                  bottomNavigation.setPadding(dp(7), dp(6), dp(7), dp(6));
+                  bottomNavigation.setBackground(rounded(Color.WHITE, 24, 0xFFE5ECE5, 1));
+                  bottomNavigation.setElevation(dp(14));
                   bottomNavigation.setVisibility(View.GONE);
 
-                  addTab("⌂", "Home", "https://lingorain.vercel.app/");
-                  addTab("▤", "Learning", "https://lingorain.vercel.app/dashboard");
-                  addTab("▣", "Classes", "https://lingorain.vercel.app/dashboard?tab=lessons");
-                  addTab("●", "Profile", "https://lingorain.vercel.app/dashboard?tab=profile");
+                  addTab(0, "Home", "https://lingorain.vercel.app/");
+                  addTab(1, "Learning", "https://lingorain.vercel.app/dashboard");
+                  addTab(2, "Classes", "https://lingorain.vercel.app/dashboard?tab=lessons");
+                  addTab(3, "Profile", "https://lingorain.vercel.app/dashboard?tab=profile");
 
                   FrameLayout.LayoutParams navParams = new FrameLayout.LayoutParams(
-                      FrameLayout.LayoutParams.MATCH_PARENT, dp(68), Gravity.BOTTOM);
+                      FrameLayout.LayoutParams.MATCH_PARENT, dp(72), Gravity.BOTTOM);
+                  navParams.setMargins(dp(14), 0, dp(14), dp(10));
                   root.addView(bottomNavigation, navParams);
-                  appWebView.setPadding(0, 0, 0, dp(68));
+                  appWebView.setPadding(0, 0, 0, dp(92));
                   appWebView.setClipToPadding(false);
+
+                  splashOverlay = new FrameLayout(this);
+                  splashOverlay.setBackgroundColor(Color.rgb(255,253,247));
+                  LinearLayout splashContent = new LinearLayout(this);
+                  splashContent.setOrientation(LinearLayout.VERTICAL);
+                  splashContent.setGravity(Gravity.CENTER);
+                  splashContent.setPadding(dp(28), dp(24), dp(28), dp(24));
+                  ImageView logo = new ImageView(this);
+                  logo.setImageResource(R.drawable.lingorain_splash_logo);
+                  logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                  splashContent.addView(logo, new LinearLayout.LayoutParams(
+                      Math.min(getResources().getDisplayMetrics().widthPixels - dp(56), dp(360)), dp(150)));
+                  ProgressBar progress = new ProgressBar(this);
+                  LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(28), dp(28));
+                  progressParams.topMargin = dp(24);
+                  splashContent.addView(progress, progressParams);
+                  TextView caption = new TextView(this);
+                  caption.setText("Learn. Connect. Grow.");
+                  caption.setTextColor(Color.rgb(49,93,80));
+                  caption.setTextSize(14);
+                  caption.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                  caption.setGravity(Gravity.CENTER);
+                  LinearLayout.LayoutParams captionParams = new LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  captionParams.topMargin = dp(14);
+                  splashContent.addView(caption, captionParams);
+                  splashOverlay.addView(splashContent, new FrameLayout.LayoutParams(
+                      FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                  splashOverlay.setElevation(dp(24));
+                  root.addView(splashOverlay, new FrameLayout.LayoutParams(
+                      FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
               }
 
-              private void addTab(String symbol, String label, String url) {
+              private GradientDrawable rounded(int color, int radius, int strokeColor, int strokeWidth) {
+                  GradientDrawable shape = new GradientDrawable();
+                  shape.setColor(color);
+                  shape.setCornerRadius(dp(radius));
+                  if (strokeWidth > 0) shape.setStroke(dp(strokeWidth), strokeColor);
+                  return shape;
+              }
+
+              private void addTab(int index, String label, String url) {
                   LinearLayout item = new LinearLayout(this);
                   item.setOrientation(LinearLayout.VERTICAL);
                   item.setGravity(Gravity.CENTER);
+                  item.setPadding(dp(4), dp(5), dp(4), dp(4));
                   item.setClickable(true);
                   item.setFocusable(true);
-                  item.setBackgroundResource(android.R.drawable.list_selector_background);
-                  TextView icon = new TextView(this);
-                  icon.setText(symbol);
-                  icon.setTextSize(23);
-                  icon.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-                  icon.setTextColor(Color.rgb(6,59,54));
-                  icon.setGravity(Gravity.CENTER);
+                  NavIcon icon = new NavIcon(index);
+                  item.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
                   TextView title = new TextView(this);
                   title.setText(label);
                   title.setTextSize(10);
                   title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-                  title.setTextColor(Color.rgb(49,93,80));
                   title.setGravity(Gravity.CENTER);
-                  item.addView(icon);
-                  item.addView(title);
-                  item.setOnClickListener(v -> appWebView.loadUrl(url));
-                  bottomNavigation.addView(item, new LinearLayout.LayoutParams(0, dp(68), 1f));
+                  LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  titleParams.topMargin = dp(3);
+                  item.addView(title, titleParams);
+                  item.setOnClickListener(v -> {
+                      selectedTab = index;
+                      refreshTabStyles();
+                      appWebView.loadUrl(url);
+                  });
+                  bottomNavigation.addView(item, new LinearLayout.LayoutParams(0, dp(60), 1f));
+                  refreshTabStyles();
+              }
+
+              private void refreshTabStyles() {
+                  for (int i = 0; i < bottomNavigation.getChildCount(); i++) {
+                      LinearLayout item = (LinearLayout) bottomNavigation.getChildAt(i);
+                      boolean active = i == selectedTab;
+                      item.setBackground(active ? rounded(0xFFEAF2EB, 16, 0, 0) : rounded(Color.TRANSPARENT, 16, 0, 0));
+                      NavIcon icon = (NavIcon) item.getChildAt(0);
+                      icon.setActive(active);
+                      TextView title = (TextView) item.getChildAt(1);
+                      title.setTextColor(active ? Color.rgb(6,59,54) : Color.rgb(111,130,120));
+                  }
               }
 
               private int dp(float value) {
                   return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
               }
 
+              private void waitForWebsite() {
+                  loadChecks = 0;
+                  Runnable check = new Runnable() {
+                      @Override public void run() {
+                          loadChecks++;
+                          String currentUrl = appWebView.getUrl();
+                          if (currentUrl != null && currentUrl.startsWith("https://lingorain.vercel.app")
+                                  && appWebView.getProgress() >= 100) {
+                              appWebView.postVisualStateCallback(loadChecks, requestId -> {
+                                  bottomNavigation.setVisibility(View.VISIBLE);
+                                  refreshTabStyles();
+                                  splashOverlay.animate().alpha(0f).setDuration(320)
+                                      .setListener(new AnimatorListenerAdapter() {
+                                          @Override public void onAnimationEnd(Animator animation) {
+                                              splashOverlay.setVisibility(View.GONE);
+                                          }
+                                      }).start();
+                              });
+                          } else {
+                              handler.postDelayed(this, 250);
+                          }
+                      }
+                  };
+                  handler.postDelayed(check, 250);
+              }
+
               private final class NativeShellBridge {
                   @JavascriptInterface
-                  public void showNavigation() {
-                      runOnUiThread(() -> bottomNavigation.setVisibility(View.VISIBLE));
+                  public void openWebsite() {
+                      runOnUiThread(() -> {
+                          bottomNavigation.setVisibility(View.GONE);
+                          splashOverlay.setVisibility(View.VISIBLE);
+                          splashOverlay.setAlpha(1f);
+                          appWebView.loadUrl("https://lingorain.vercel.app/");
+                          waitForWebsite();
+                      });
+                  }
+              }
+
+              private final class NavIcon extends View {
+                  private final int type;
+                  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  private boolean active;
+                  NavIcon(int type) { super(MainActivity.this); this.type = type; }
+                  void setActive(boolean value) { active = value; invalidate(); }
+                  @Override protected void onDraw(Canvas canvas) {
+                      super.onDraw(canvas);
+                      float scale = getResources().getDisplayMetrics().density;
+                      canvas.save();
+                      canvas.translate((getWidth()-24*scale)/2f, (getHeight()-24*scale)/2f);
+                      canvas.scale(scale, scale);
+                      paint.setColor(active ? Color.rgb(6,59,54) : Color.rgb(111,130,120));
+                      paint.setStyle(Paint.Style.STROKE);
+                      paint.setStrokeWidth(1.9f);
+                      paint.setStrokeCap(Paint.Cap.ROUND);
+                      paint.setStrokeJoin(Paint.Join.ROUND);
+                      Path p = new Path();
+                      if (type == 0) {
+                          p.moveTo(2,10); p.lineTo(12,2); p.lineTo(22,10);
+                          p.moveTo(5,9); p.lineTo(5,21); p.lineTo(10,21); p.lineTo(10,14); p.lineTo(14,14); p.lineTo(14,21); p.lineTo(19,21); p.lineTo(19,9);
+                      } else if (type == 1) {
+                          canvas.drawRoundRect(new RectF(3,3,21,21),2,2,paint);
+                          canvas.drawLine(7,8,17,8,paint); canvas.drawLine(7,12,17,12,paint); canvas.drawLine(7,16,14,16,paint);
+                      } else if (type == 2) {
+                          canvas.drawRoundRect(new RectF(2.5f,4,21.5f,18),2,2,paint);
+                          p.moveTo(10,8); p.lineTo(16,11); p.lineTo(10,14); p.close();
+                          canvas.drawLine(8,21,16,21,paint);
+                      } else {
+                          canvas.drawCircle(12,8,4,paint);
+                          p.moveTo(4,21); p.cubicTo(4,13,20,13,20,21);
+                      }
+                      if (type == 0 || type == 3 || type == 2) canvas.drawPath(p,paint);
+                      canvas.restore();
                   }
               }
           }
