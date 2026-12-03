@@ -27,4 +27,6 @@ android {
 
 dependencies {
     implementation("com.capacitorjs:core:7.4.3")
+    // Capacitor exposes AppCompatActivity as the BridgeActivity superclass.
+    implementation("androidx.appcompat:appcompat:1.7.0")
 }
