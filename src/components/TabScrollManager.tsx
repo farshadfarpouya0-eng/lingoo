@@ -20,8 +20,19 @@ export default function TabScrollManager() {
     const nextTab = new URLSearchParams(query).get("tab");
     const old = previous.current;
 
-    if (old.pathname === pathname && old.tab !== nextTab && (old.tab !== null || nextTab !== null)) {
+    const routeChanged = old.pathname !== pathname;
+    const dashboardTabChanged =
+      old.pathname === pathname &&
+      old.tab !== nextTab &&
+      (old.tab !== null || nextTab !== null);
+
+    // Reset after every in-app route change and same-route dashboard tab
+    // change. Doing it in a layout effect prevents the old scroll offset from
+    // being painted against the destination page's shorter loading state.
+    if (routeChanged || dashboardTabChanged) {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
     }
 
     previous.current = { pathname, tab: nextTab };
