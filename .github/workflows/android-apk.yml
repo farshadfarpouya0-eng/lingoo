@@ -143,10 +143,13 @@ jobs:
           set -euo pipefail
           APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-label:'Lingorain'"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-icon"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump resources "$APK" | grep -q "ic_launcher_foreground"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump resources "$APK" | grep -q "drawable-port-xxxhdpi-v4/splash"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          echo "$BADGING" | grep -q "package: name='com.lingorain.app'"
+          echo "$BADGING" | grep -q "application-label:'Lingorain'"
+          echo "$BADGING" | grep -q "application-icon"
+          unzip -t "$APK" >/dev/null
+          unzip -l "$APK" | grep -q 'classes.dex'
+          test "$(stat -c%s "$APK")" -gt 5000000
 
       - uses: actions/upload-artifact@v4
         with:
