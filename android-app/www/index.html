@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <title>Lingorain</title>
   <style>
-    :root{color-scheme:light;--green:#063b36;--mint:#78a98a;--cream:#f8f8f2;--nav-h:68px}
+    :root{color-scheme:light;--green:#063b36;--mint:#78a98a;--cream:#fffdf7;--nav-h:68px}
     *{box-sizing:border-box}
     html,body{height:100%;margin:0;background:var(--cream);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
     #app{position:fixed;inset:0;background:var(--cream)}
@@ -15,12 +15,12 @@
     #app.loaded #site{opacity:1}
     #welcome{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 26px calc(28px + env(safe-area-inset-bottom));text-align:center;background:var(--cream);transition:opacity .35s ease,visibility .35s ease}
     #app.loaded #welcome{opacity:0;visibility:hidden;pointer-events:none}
-    .brand{width:min(86vw,440px);height:auto;object-fit:contain;display:block;margin:0 auto 34px}
+     .brand{width:min(86vw,440px);height:auto;object-fit:contain;display:block;margin:0 auto 28px;background:var(--cream);mix-blend-mode:multiply;}
     .loader{display:flex;align-items:center;gap:8px;justify-content:center;height:20px;margin-bottom:17px}
     .loader span{width:7px;height:7px;border-radius:50%;background:#7d9d75;animation:bounce .85s infinite ease-in-out}
     .loader span:nth-child(2){animation-delay:.14s}.loader span:nth-child(3){animation-delay:.28s}
     @keyframes bounce{0%,80%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-7px);opacity:1}}
-    #status{font-size:14px;letter-spacing:.025em;color:#56716a;margin:0;min-height:22px}
+    #status{font-size:15px;line-height:1.55;letter-spacing:.015em;color:#315d50;margin:0;min-height:28px;font-weight:600;max-width:290px;animation:phraseIn .6s ease both}\n    @keyframes phraseIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
     #bottom-nav{position:absolute;z-index:4;bottom:0;left:0;right:0;height:calc(var(--nav-h) + env(safe-area-inset-bottom));padding:7px 8px calc(7px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);background:rgba(255,255,250,.97);border-top:1px solid #dfe7dd;box-shadow:0 -5px 22px #0a39300d;backdrop-filter:blur(16px)}
     .tab{appearance:none;border:0;background:transparent;color:#73847d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:600 10px/1.1 Inter,system-ui,sans-serif;letter-spacing:.01em;cursor:pointer;border-radius:12px}
     .tab svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -35,7 +35,7 @@
   <main id="welcome" aria-live="polite">
     <img class="brand" src="/lingorain-logo.webp" alt="Lingorain — Learn, Connect, Grow">
     <div class="loader" aria-label="Loading"><span></span><span></span><span></span></div>
-    <p id="status">Preparing your learning space...</p>
+    <p id="status" aria-live="polite">A new word opens a new world.</p>
   </main>
   <iframe id="site" title="Lingorain" allow="camera; microphone; autoplay; fullscreen; clipboard-read; clipboard-write; geolocation" referrerpolicy="strict-origin-when-cross-origin"></iframe>
   <nav id="bottom-nav" aria-label="Main navigation">
