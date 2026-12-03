@@ -1,41 +1,75 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 /**
- * Next.js preserves scroll for same-path navigations. Dashboard tabs are
- * query-string navigations, so swapping a long tab for a short one can clamp
- * the old scroll position to the new document bottom before the new content
- * settles. Reset only when the active tab changes; leave filters, hashes and
- * normal browser history behavior alone.
+ * Keep route changes at the top before Next.js swaps the page tree.
+ *
+ * Next's default Link scrolling can preserve the old position when it decides
+ * that a shared layout element is still visible. On a long page this can make
+ * the shorter destination briefly appear at its old (often bottom) offset.
+ * The capture listener moves the viewport before the App Router starts that
+ * transition; the layout effect is the fallback for programmatic navigation.
  */
 export default function TabScrollManager() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const query = searchParams.toString();
-  const previous = useRef({ pathname, tab: searchParams.get("tab") });
+  const previous = useRef({ pathname, query });
+
+  useEffect(() => {
+    const onDocumentClick = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) return;
+
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest<HTMLAnchorElement>("a[href]");
+      if (!anchor || anchor.hasAttribute("download") || anchor.target === "_blank") return;
+
+      let destination: URL;
+      try {
+        destination = new URL(anchor.href, window.location.href);
+      } catch {
+        return;
+      }
+
+      if (destination.origin !== window.location.origin) return;
+
+      const current = new URL(window.location.href);
+      const routeChanges =
+        destination.pathname !== current.pathname ||
+        destination.search !== current.search;
+
+      // Leave pure in-page anchors alone; they should scroll to their target.
+      if (!routeChanges) return;
+
+      // Do this in capture phase, before Next's Link handler begins navigation.
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    };
+
+    document.addEventListener("click", onDocumentClick, true);
+    return () => document.removeEventListener("click", onDocumentClick, true);
+  }, []);
 
   useLayoutEffect(() => {
-    const nextTab = new URLSearchParams(query).get("tab");
     const old = previous.current;
+    const routeChanged = old.pathname !== pathname || old.query !== query;
 
-    const routeChanged = old.pathname !== pathname;
-    const dashboardTabChanged =
-      old.pathname === pathname &&
-      old.tab !== nextTab &&
-      (old.tab !== null || nextTab !== null);
-
-    // Reset after every in-app route change and same-route dashboard tab
-    // change. Doing it in a layout effect prevents the old scroll offset from
-    // being painted against the destination page's shorter loading state.
-    if (routeChanged || dashboardTabChanged) {
+    if (routeChanged) {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
       document.documentElement.scrollTop = 0;
       document.body.scrollTop = 0;
     }
 
-    previous.current = { pathname, tab: nextTab };
+    previous.current = { pathname, query };
   }, [pathname, query]);
 
   return null;
