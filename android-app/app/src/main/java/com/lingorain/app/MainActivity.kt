@@ -6,10 +6,13 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.view.View
 import android.view.WindowInsets
 import android.webkit.CookieManager
@@ -23,6 +26,8 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var bottomBar: LinearLayout
+    private lateinit var webContainer: FrameLayout
+    private var navigationSnapshot: ImageView? = null
 
     private val homeUrl = "https://lingorain.vercel.app/"
     private val green = Color.rgb(6, 59, 54)
@@ -91,20 +96,32 @@ class MainActivity : Activity() {
                     view.evaluateJavascript(
                         """
                         (function(){
-                          if(window.__lingorainInAppLinks) return;
-                          window.__lingorainInAppLinks = true;
-                          document.addEventListener('click', function(event) {
-                            var link = event.target && event.target.closest ? event.target.closest('a') : null;
-                            if (link && link.target === '_blank') link.target = '_self';
-                          }, true);
-                          window.open = function(url) {
-                            if (url) window.location.href = url;
-                            return null;
-                          };
+                          if(!window.__lingorainInAppLinks) {
+                            window.__lingorainInAppLinks = true;
+                            document.addEventListener('click', function(event) {
+                              var link = event.target && event.target.closest ? event.target.closest('a') : null;
+                              if (link && link.target === '_blank') link.target = '_self';
+                            }, true);
+                            window.open = function(url) {
+                              if (url) window.location.href = url;
+                              return null;
+                            };
+                          }
+                          return Promise.all(Array.from(document.images).map(function(img) {
+                            if (img.complete) return Promise.resolve();
+                            return new Promise(function(resolve) {
+                              img.addEventListener('load', resolve, {once:true});
+                              img.addEventListener('error', resolve, {once:true});
+                              setTimeout(resolve, 1800);
+                            });
+                          })).then(function(){ return true; });
                         })();
-                        """.trimIndent(),
-                        null
-                    )
+                        """.trimIndent()
+                    ) { result ->
+                        if (navigationSnapshot != null) {
+                            webContainer.postDelayed({ clearNavigationSnapshot() }, 100)
+                        }
+                    }
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -117,7 +134,13 @@ class MainActivity : Activity() {
             }
         }
 
-        root.addView(webView, LinearLayout.LayoutParams(
+        webContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.WHITE)
+            addView(webView, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+        }
+        root.addView(webContainer, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
@@ -185,11 +208,38 @@ class MainActivity : Activity() {
 
     private fun navigateToTab(index: Int) {
         if (index == selectedTab && webView.url?.startsWith(homeUrl) == true) return
+        showNavigationSnapshot()
         selectedTab = index
         renderBottomBar()
         val path = tabs[index].path
         val destination = if (path == "/") homeUrl else homeUrl.trimEnd('/') + path
         webView.loadUrl(destination)
+    }
+
+    // Keep the current screen visible while a tab destination loads. This avoids
+    // the green/empty intermediate frame and the visible image pop between pages.
+    private fun showNavigationSnapshot() {
+        if (webView.width <= 0 || webView.height <= 0) return
+        clearNavigationSnapshot()
+        val bitmap = Bitmap.createBitmap(webView.width, webView.height, Bitmap.Config.ARGB_8888)
+        webView.draw(Canvas(bitmap))
+        navigationSnapshot = ImageView(this).apply {
+            setImageBitmap(bitmap)
+            scaleType = ImageView.ScaleType.FIT_XY
+            isClickable = true
+            contentDescription = ""
+        }
+        webContainer.addView(navigationSnapshot, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+    }
+
+    private fun clearNavigationSnapshot() {
+        navigationSnapshot?.let { snapshot ->
+            webContainer.removeView(snapshot)
+            (snapshot.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.recycle()
+        }
+        navigationSnapshot = null
     }
 
     private fun updateSelectedTab(url: String) {
