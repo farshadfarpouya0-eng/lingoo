@@ -38,16 +38,26 @@ jobs:
       - name: Prepare the original Lingorain splash and launcher assets
         run: |
           set -euo pipefail
-          if ! command -v magick >/dev/null 2>&1; then
+          if command -v magick >/dev/null 2>&1; then
+            IMAGEMAGICK_BIN="magick"
+          elif command -v convert >/dev/null 2>&1; then
+            IMAGEMAGICK_BIN="convert"
+          else
             sudo apt-get update
             sudo apt-get install -y imagemagick
+            if command -v magick >/dev/null 2>&1; then
+              IMAGEMAGICK_BIN="magick"
+            else
+              IMAGEMAGICK_BIN="convert"
+            fi
           fi
+          img() { "$IMAGEMAGICK_BIN" "$@"; }
 
           ICON_SOURCE="android-app/app/src/main/assets/lingorain-icon.webp"
           ICON_PNG="android-app/app/src/main/res/drawable-nodpi/lingorain_logo.png"
           mkdir -p "$(dirname "$ICON_PNG")" android-app/app/src/main/assets/public
           test -s "$ICON_SOURCE"
-          magick "$ICON_SOURCE" -resize 432x432! -strip "$ICON_PNG"
+          img "$ICON_SOURCE" -resize 432x432! -strip "$ICON_PNG"
           cp "$ICON_SOURCE" android-app/app/src/main/assets/public/lingorain-logo.webp
 
           # Launcher assets use the exact green logo recovered from the previous APK.
@@ -56,7 +66,7 @@ jobs:
             density="$1"; size="$2"
             dir="android-app/app/src/main/res/mipmap-$density"
             mkdir -p "$dir"
-            magick "$ICON_PNG" -resize "${size}x${size}!" -strip "$dir/ic_launcher.png"
+            img "$ICON_PNG" -resize "${size}x${size}!" -strip "$dir/ic_launcher.png"
             cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
           done
           for spec in "mdpi 108" "hdpi 162" "xhdpi 216" "xxhdpi 324" "xxxhdpi 432"; do
@@ -64,7 +74,7 @@ jobs:
             density="$1"; size="$2"
             dir="android-app/app/src/main/res/mipmap-$density"
             mkdir -p "$dir"
-            magick "$ICON_PNG" -resize "${size}x${size}!" -strip "$dir/ic_launcher_foreground.png"
+            img "$ICON_PNG" -resize "${size}x${size}!" -strip "$dir/ic_launcher_foreground.png"
           done
 
           # Retain the previous native splash resource coverage, including landscape
@@ -73,7 +83,7 @@ jobs:
             local folder="$1" width="$2" height="$3" logo
             logo=$(( (width < height ? width : height) * 80 / 100 ))
             mkdir -p "android-app/app/src/main/res/$folder"
-            magick -size "${width}x${height}" xc:"#fffdf7" \
+            img -size "${width}x${height}" xc:"#fffdf7" \
               \( "$ICON_PNG" -resize "${logo}x${logo}" \) -gravity center -composite \
               "android-app/app/src/main/res/$folder/splash.png"
           }
@@ -81,7 +91,7 @@ jobs:
             local folder="$1" width="$2" height="$3" box
             box=$(( (width < height ? width : height) * 16 / 100 ))
             mkdir -p "android-app/app/src/main/res/$folder"
-            magick -size "${width}x${height}" xc:"#050505" \
+            img -size "${width}x${height}" xc:"#050505" \
               \( -size "${box}x${box}" xc:"#fffdf7" \
                  \( "$ICON_PNG" -resize "$((box * 88 / 100))x$((box * 88 / 100))" \) \
                  -gravity center -composite \) -gravity center -composite \
