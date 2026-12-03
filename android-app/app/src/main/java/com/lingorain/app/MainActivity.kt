@@ -2,11 +2,16 @@ package com.lingorain.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -20,15 +25,15 @@ class MainActivity : Activity() {
     private lateinit var bottomBar: LinearLayout
 
     private val homeUrl = "https://lingorain.vercel.app/"
-    private val appHost = "lingorain.vercel.app"
     private val green = Color.rgb(6, 59, 54)
-    private val muted = Color.rgb(112, 132, 123)
+    private val muted = Color.rgb(126, 143, 136)
     private val cream = Color.rgb(255, 253, 247)
+    private val activeTint = Color.rgb(230, 241, 235)
     private val tabs = listOf(
-        AppTab("⌂", "Home", "/"),
-        AppTab("▤", "Learning", "/dashboard"),
-        AppTab("▣", "Classes", "/dashboard?tab=lessons"),
-        AppTab("●", "Profile", "/dashboard?tab=profile")
+        AppTab("home", "خانه", "/"),
+        AppTab("learn", "یادگیری", "/dashboard"),
+        AppTab("classes", "کلاس‌ها", "/dashboard?tab=lessons"),
+        AppTab("profile", "پروفایل", "/dashboard?tab=profile")
     )
     private var selectedTab = 0
 
@@ -44,6 +49,13 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(cream)
+            // Android 15 enforces edge-to-edge for target SDK 35. Keep both the
+            // status bar and gesture/navigation area outside the app controls.
+            setOnApplyWindowInsetsListener { view, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                view.setPadding(0, bars.top, 0, bars.bottom)
+                insets
+            }
         }
 
         webView = WebView(this).apply {
@@ -74,7 +86,8 @@ class MainActivity : Activity() {
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
                     updateSelectedTab(url)
-                    // Convert new-tab links and window.open calls to same-WebView navigation.
+                    // Preserve the website's own loading screen and text animations.
+                    // Only redirect links that request a separate browser window.
                     view.evaluateJavascript(
                         """
                         (function(){
@@ -112,14 +125,20 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setBackgroundColor(cream)
-            elevation = dp(10).toFloat()
-            setPadding(dp(5), dp(5), dp(5), dp(5))
+            elevation = dp(12).toFloat()
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+        }
+        // A subtle separator makes the navigation read as a deliberate app surface.
+        bottomBar.background = GradientDrawable().apply {
+            setColor(cream)
+            setStroke(dp(1), Color.rgb(239, 237, 229))
         }
         root.addView(bottomBar, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(66)
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(76)
         ))
         renderBottomBar()
         setContentView(root)
+        root.requestApplyInsets()
 
         if (savedInstanceState == null) {
             webView.loadUrl(homeUrl)
@@ -138,32 +157,34 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
-                setPadding(dp(4), dp(3), dp(4), dp(3))
-                setBackgroundResource(android.R.drawable.list_selector_background)
+                setPadding(dp(3), dp(4), dp(3), dp(4))
+                background = GradientDrawable().apply {
+                    setColor(if (active) activeTint else Color.TRANSPARENT)
+                    cornerRadius = dp(15).toFloat()
+                }
+                contentDescription = tab.label
                 setOnClickListener { navigateToTab(index) }
             }
-            val icon = TextView(this).apply {
-                text = tab.icon
-                textSize = 22f
-                gravity = Gravity.CENTER
-                setTextColor(if (active) green else muted)
-                typeface = Typeface.DEFAULT
-            }
+            item.addView(NavIconView(this, tab.icon, if (active) green else muted), LinearLayout.LayoutParams(dp(25), dp(25)))
             val label = TextView(this).apply {
                 text = tab.label
-                textSize = 10f
+                textSize = 11f
                 gravity = Gravity.CENTER
                 setTextColor(if (active) green else muted)
                 setTypeface(Typeface.DEFAULT, if (active) Typeface.BOLD else Typeface.NORMAL)
                 maxLines = 1
+                includeFontPadding = false
+                setPadding(0, dp(3), 0, 0)
             }
-            item.addView(icon)
             item.addView(label)
-            bottomBar.addView(item, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+            bottomBar.addView(item, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            })
         }
     }
 
     private fun navigateToTab(index: Int) {
+        if (index == selectedTab && webView.url?.startsWith(homeUrl) == true) return
         selectedTab = index
         renderBottomBar()
         val path = tabs[index].path
@@ -207,4 +228,54 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private data class AppTab(val icon: String, val label: String, val path: String)
+
+    private inner class NavIconView(
+        context: android.content.Context,
+        private val kind: String,
+        color: Int
+    ) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1.9).toFloat()
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val s = minOf(width, height).toFloat()
+            val x = (width - s) / 2f
+            val y = (height - s) / 2f
+            canvas.save()
+            canvas.translate(x, y)
+            canvas.scale(s / dp(24), s / dp(24))
+            val p = Path()
+            when (kind) {
+                "home" -> {
+                    p.moveTo(3f, 10.5f); p.lineTo(12f, 3f); p.lineTo(21f, 10.5f)
+                    p.moveTo(5.5f, 9.5f); p.lineTo(5.5f, 20f); p.lineTo(18.5f, 20f); p.lineTo(18.5f, 9.5f)
+                    p.moveTo(9.5f, 20f); p.lineTo(9.5f, 14f); p.lineTo(14.5f, 14f); p.lineTo(14.5f, 20f)
+                }
+                "learn" -> {
+                    p.moveTo(3.5f, 5f); p.quadTo(8f, 3f, 12f, 6f); p.quadTo(16f, 3f, 20.5f, 5f)
+                    p.lineTo(20.5f, 19f); p.quadTo(16f, 17f, 12f, 20f); p.quadTo(8f, 17f, 3.5f, 19f); p.close()
+                    p.moveTo(12f, 6f); p.lineTo(12f, 20f)
+                }
+                "classes" -> {
+                    p.moveTo(4f, 6.5f); p.lineTo(20f, 6.5f); p.lineTo(20f, 20f); p.lineTo(4f, 20f); p.close()
+                    p.moveTo(8f, 3.5f); p.lineTo(8f, 8f); p.moveTo(16f, 3.5f); p.lineTo(16f, 8f)
+                    p.moveTo(4f, 10.5f); p.lineTo(20f, 10.5f)
+                    p.moveTo(8f, 14f); p.lineTo(8.1f, 14f); p.moveTo(12f, 14f); p.lineTo(12.1f, 14f)
+                }
+                "profile" -> {
+                    p.addCircle(12f, 8f, 3.5f, Path.Direction.CW)
+                    p.moveTo(4f, 21f); p.cubicTo(4.5f, 16.5f, 8f, 14.5f, 12f, 14.5f)
+                    p.cubicTo(16f, 14.5f, 19.5f, 16.5f, 20f, 21f)
+                }
+            }
+            canvas.drawPath(p, paint)
+            canvas.restore()
+        }
+    }
 }
