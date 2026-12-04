@@ -1003,7 +1003,7 @@ class MainActivity : Activity() {
         gap(b, 9)
         val actions2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions2.addView(actionTile("My learning", "Level & course credits", "↗", forest) { screen = "learn"; render() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
-        actions2.addView(actionTile("Wallet", "Balance & payments", "$", teal) { screen = "wallet"; render() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
+        actions2.addView(actionTile("Wallet", "Balance & payments", "$", teal) { loadWallet() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
         b.addView(actions2)
     }
 
@@ -1059,7 +1059,7 @@ class MainActivity : Activity() {
         val walletStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = rounded(Color.WHITE, 16, line); setPadding(dp(15), dp(13), dp(15), dp(13)) }
         walletStrip.addView(label("Available earnings", 11f, muted), LinearLayout.LayoutParams(0, -2, 1f))
         walletStrip.addView(label(money(account.optInt("balance")), 16f, forest, true))
-        walletStrip.setOnClickListener { screen = "wallet"; render() }
+        walletStrip.setOnClickListener { loadWallet() }
         b.addView(walletStrip)
 
         gap(b, 21)
@@ -1069,14 +1069,19 @@ class MainActivity : Activity() {
             Triple("Teaching schedule", "Weekly hours & blocked dates", "◷") to "schedule",
             Triple("Teacher profile", "Public details & verification", "◉") to "profile",
             Triple("Wallet & earnings", "Payouts and transactions", "$") to "wallet",
-            Triple("LingoRoom practice", "Prepare your classroom", "◫") to "learn"
+            Triple("LingoRoom practice", "Prepare your classroom", "◫") to "learn",
+            Triple("Messages", "Talk to your students", "✉") to "messages"
         )
         tools.chunked(2).forEach { group ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             group.forEach { (item, destination) ->
                 row.addView(actionTile(item.first, item.second, item.third, teal) {
                     screen = destination
-                    if (destination == "wallet") loadDashboard() else render()
+                    when (destination) {
+                        "wallet" -> loadWallet()
+                        "messages" -> loadMessages()
+                        else -> render()
+                    }
                 }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
             }
             if (group.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
@@ -1629,12 +1634,12 @@ class MainActivity : Activity() {
         val teacherMode = user?.optString("role") == "teacher"
         val items = if (teacherMode) listOf(
             Triple("Home", "⌂", "dashboard"), Triple("Classes", "▣", "classes"),
-            Triple("Schedule", "◷", "schedule"), Triple("Wallet", "$", "wallet"),
-            Triple("Profile", "◉", "profile")
+            Triple("Schedule", "◷", "schedule"), Triple("Inbox", "✉", "messages"),
+            Triple("Wallet", "$", "wallet"), Triple("Profile", "◉", "profile")
         ) else listOf(
             Triple("Home", "⌂", "dashboard"), Triple("Discover", "◎", "teachers"),
-            Triple("Classes", "▣", "classes"), Triple("Wallet", "$", "wallet"),
-            Triple("Profile", "◉", "profile")
+            Triple("Classes", "▣", "classes"), Triple("Inbox", "✉", "messages"),
+            Triple("Wallet", "$", "wallet"), Triple("Profile", "◉", "profile")
         )
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
@@ -1650,6 +1655,8 @@ class MainActivity : Activity() {
                     when (destination) {
                         "dashboard" -> loadDashboard()
                         "teachers" -> loadTeachers()
+                        "wallet" -> loadWallet()
+                        "messages" -> loadMessages()
                         else -> { screen = destination; render() }
                     }
                 }
