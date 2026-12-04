@@ -4,7 +4,7 @@ import { and, desc, eq, gt, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   assessments, lessonPackages, lessons, lessonParticipants, reviews, teacherBlockedSlots,
-  teacherProfiles, teacherWeeklySlots, users, messages, transactions, payouts,
+  teacherProfiles, teacherWeeklySlots, users, messages, transactions, payouts, teacherDocuments,
 } from "@/db/schema";
 import { createSession, destroySession, getUser, hashPassword, verifyPassword } from "@/lib/auth";
 import { hit, clientIp } from "@/lib/ratelimit";
@@ -28,6 +28,7 @@ import { ledger, MIN_PAYOUT } from "@/lib/money";
 import { encryptPayoutAccount, isEncryptedPayoutAccount } from "@/lib/payout-crypto";
 import { isAccountSuspended } from "@/lib/account-status";
 import { normalizeWeeklySlots } from "@/lib/timetable";
+import { validateUploadedPrivateFile, TEACHER_VIDEO_FOLDER } from "@/lib/private-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -168,7 +169,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
     if (!current) return json({ error: "unauthorized" }, 401);
     if (current.role === "teacher") {
       const [profile] = await db.select().from(teacherProfiles).where(eq(teacherProfiles.userId, current.id)).limit(1);
-      const [lessonRows, weeklySlots, blockedSlots, summary] = await Promise.all([
+      const [lessonRows, weeklySlots, blockedSlots, summary, teacherDocs] = await Promise.all([
         db.select({
           id: lessons.id, studentId: lessons.studentId, studentName: users.name, studentAvatar: users.avatar,
           startAt: lessons.startAt, duration: lessons.duration, status: lessons.status, price: lessons.price,
@@ -186,8 +187,13 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
           students: sql<number>`count(distinct ${lessons.studentId})::int`,
           upcomingLessons: sql<number>`count(*) filter (where ${lessons.status} in ('pending','confirmed') and ${lessons.startAt} >= now())::int`,
         }).from(lessons).where(eq(lessons.teacherId, current.id)),
+        db.select({
+          id: teacherDocuments.id, documentType: teacherDocuments.documentType,
+          status: teacherDocuments.status, optionalCredential: teacherDocuments.optionalCredential,
+          createdAt: teacherDocuments.createdAt,
+        }).from(teacherDocuments).where(eq(teacherDocuments.teacherId, current.id)).orderBy(desc(teacherDocuments.createdAt)).limit(50),
       ]);
-      return json({ user: safeUser(current), teacher: profile || null, lessons: lessonRows, weeklySlots, blockedSlots, summary: summary || { completedLessons: 0, students: 0, upcomingLessons: 0 } });
+      return json({ user: safeUser(current), teacher: profile || null, teacherDocs, lessons: lessonRows, weeklySlots, blockedSlots, summary: summary || { completedLessons: 0, students: 0, upcomingLessons: 0 } });
     }
     if (current.role !== "student") return json({ error: "forbidden" }, 403);
     const user = current;
@@ -584,5 +590,63 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       return json({ error: message === "balance" ? "balance" : message.includes("PAYOUT_ENCRYPTION_KEY") ? "payout_config" : "payout" }, message === "balance" ? 402 : 400);
     }
   }
+  if (key === "profile/avatar") {
+    const current = await getUser();
+    if (!current || !["student", "teacher"].includes(current.role)) return json({ error: "unauthorized" }, 401);
+    const fileRef = String(body.fileRef || "");
+    try {
+      await validateUploadedPrivateFile(fileRef, "avatars", current.id, "avatar");
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "avatar" }, 400);
+    }
+    const avatar = `/api/avatars/${current.id}`;
+    await db.update(users).set({ avatar, avatarStorageRef: fileRef }).where(eq(users.id, current.id));
+    return json({ ok: true, avatar });
+  }
+
+  if (key === "profile/document") {
+    const current = await getUser();
+    if (!current || current.role !== "teacher") return json({ error: "teacher_only" }, 403);
+    const fileRef = String(body.fileRef || "");
+    const documentType = String(body.documentType || "");
+    if (!["identity", "university", "teaching", "other"].includes(documentType)) return json({ error: "document_type" }, 400);
+    try {
+      await validateUploadedPrivateFile(fileRef, "teacher-documents", current.id, "document");
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "document" }, 400);
+    }
+    try {
+      const [created] = await db.insert(teacherDocuments).values({
+        teacherId: current.id, documentType, fileUrl: fileRef, optionalCredential: documentType !== "identity",
+      }).returning({
+        id: teacherDocuments.id, documentType: teacherDocuments.documentType,
+        status: teacherDocuments.status, optionalCredential: teacherDocuments.optionalCredential,
+        createdAt: teacherDocuments.createdAt,
+      });
+      return json({ ok: true, document: created }, 201);
+    } catch {
+      return json({ error: "document_save" }, 400);
+    }
+  }
+
+  if (key === "profile/video") {
+    const current = await getUser();
+    if (!current || current.role !== "teacher") return json({ error: "teacher_only" }, 403);
+    const kind = String(body.kind || "");
+    if (!["intro", "sample"].includes(kind)) return json({ error: "video_kind" }, 400);
+    const remove = body.remove === true;
+    const fileRef = String(body.fileRef || "");
+    if (!remove) {
+      try {
+        await validateUploadedPrivateFile(fileRef, TEACHER_VIDEO_FOLDER, current.id, "video");
+      } catch (error) {
+        return json({ error: error instanceof Error ? error.message : "video" }, 400);
+      }
+    }
+    const update = kind === "intro" ? { introVideoUrl: remove ? "" : fileRef } : { sampleVideoUrl: remove ? "" : fileRef };
+    await db.update(teacherProfiles).set(update).where(eq(teacherProfiles.userId, current.id));
+    return json({ ok: true, kind, url: remove ? "" : fileRef });
+  }
+
   return json({ error: "not_found" }, 404);
 }
