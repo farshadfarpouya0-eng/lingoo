@@ -585,14 +585,18 @@ class MainActivity : Activity() {
             gap(profile, 10)
             profile.addView(label("SPECIALTIES", 10f, teal, true))
             gap(profile, 7)
-            val tagRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; flexWrapCompat() }
-            tags.forEach { tag ->
-                tagRow.addView(label(tag, 11f, forest, true).apply {
-                    background = rounded(soft, 20)
-                    setPadding(dp(10), dp(7), dp(10), dp(7))
-                }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(6), dp(6)) })
+            val tagColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            tags.chunked(2).forEach { group ->
+                val tagRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                group.forEach { tag ->
+                    tagRow.addView(label(tag, 11f, forest, true).apply {
+                        background = rounded(soft, 20)
+                        setPadding(dp(10), dp(7), dp(10), dp(7))
+                    }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(6), dp(6)) })
+                }
+                tagColumn.addView(tagRow)
             }
-            profile.addView(tagRow)
+            profile.addView(tagColumn)
         }
         val introUrl = t.optString("introVideoUrl")
         val sampleUrl = t.optString("sampleVideoUrl")
