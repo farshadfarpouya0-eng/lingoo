@@ -6,6 +6,10 @@ on:
     branches: [fix/lingorain-original-capacitor-app, prototype/lingorain-native-student-app]
     paths:
       - "android-app/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
       - ".github/workflows/android-apk.yml"
 
 concurrency:
@@ -20,6 +24,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install web dependencies and type-check mobile API
+        run: |
+          npm ci
+          npm run typecheck
 
       - uses: actions/setup-java@v4
         with:
