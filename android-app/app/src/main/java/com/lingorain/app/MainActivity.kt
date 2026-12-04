@@ -613,7 +613,8 @@ class MainActivity : Activity() {
             val payload = JSONObject()
                 .put("teacherId", selectedTeacherId).put("startAt", selectedSlot)
                 .put("duration", selectedDuration).put("trial", selectedTrial)
-                .put("classType", if (selectedGroupLessonId > 0) "semi_private" else "private")\n                .put("groupLessonId", selectedGroupLessonId).put("packageId", if (selectedTrial || selectedGroupLessonId > 0) 0 else selectedPackageId)
+                .put("classType", if (selectedGroupLessonId > 0) "semi_private" else "private")
+                .put("groupLessonId", selectedGroupLessonId).put("packageId", if (selectedTrial || selectedGroupLessonId > 0) 0 else selectedPackageId)
             api("POST", "booking", payload) { data, status ->
                 if (status in 200..299) { Toast.makeText(this, "Lesson booking created.", Toast.LENGTH_LONG).show(); screen = "dashboard"; loadDashboard() }
                 else {
