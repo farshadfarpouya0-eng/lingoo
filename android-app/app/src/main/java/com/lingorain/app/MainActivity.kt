@@ -66,6 +66,7 @@ class MainActivity : Activity() {
     private var selectedDuration = 50
     private var selectedTrial = false
     private var selectedPackageId = 0
+    private var selectedGroupLessonId = 0
     private var questions = JSONArray()
     private var answers = JSONArray()
     private var questionIndex = 0
@@ -537,7 +538,7 @@ class MainActivity : Activity() {
         b.addView(label("Select lesson length, then choose one of the teacher's live available times.", 13f, muted))
         gap(b, 15)
         choiceRow(b, listOf("25 minutes" to "25", "50 minutes" to "50"), selectedDuration.toString()) {
-            selectedDuration = it.toInt(); selectedSlot = ""; selectedTrial = false; selectedPackageId = 0; render()
+            selectedDuration = it.toInt(); selectedSlot = ""; selectedTrial = false; selectedPackageId = 0; selectedGroupLessonId = 0; render()
         }
         gap(b, 14)
         val slots = teacherData?.optJSONArray(if (selectedDuration == 25) "slots25" else "slots50") ?: JSONArray()
@@ -553,14 +554,37 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER
                     background = rounded(if (selected) forest else Color.WHITE, 13, if (selected) forest else line)
                     setPadding(dp(12), dp(14), dp(12), dp(14))
-                    setOnClickListener { selectedSlot = iso; render() }
+                    setOnClickListener { selectedSlot = iso; selectedGroupLessonId = 0; selectedTrial = false; render() }
                 }
                 b.addView(slotView, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(5), 0, dp(5)) })
             }
         }
+        gap(b, 16)
+        val groupSlots = teacherData?.optJSONArray("groupSlots") ?: JSONArray()
+        if (groupSlots.length() > 0) {
+            b.addView(label("SEMI-PRIVATE GROUP SESSIONS", 10f, muted, true).apply { letterSpacing = .14f })
+            gap(b, 8)
+            for (i in 0 until groupSlots.length()) {
+                val group = groupSlots.optJSONObject(i) ?: continue
+                val groupId = group.optInt("id")
+                val iso = group.optString("iso")
+                val duration = group.optInt("duration")
+                val places = "${group.optInt("participantCount")} / ${group.optInt("capacity")} places filled"
+                val active = selectedGroupLessonId == groupId
+                val option = label("${formatSlot(iso)}\\n$duration minutes  ·  $places", 12f, if (active) Color.WHITE else forest, true).apply {
+                    background = rounded(if (active) forest else Color.WHITE, 13, if (active) forest else line)
+                    setPadding(dp(14), dp(13), dp(14), dp(13))
+                    setOnClickListener {
+                        selectedSlot = iso; selectedDuration = duration; selectedGroupLessonId = groupId
+                        selectedTrial = false; selectedPackageId = 0; render()
+                    }
+                }
+                b.addView(option, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(5), 0, dp(5)) })
+            }
+        }
         gap(b, 14)
         val credits = teacherData?.optJSONArray("credits") ?: JSONArray()
-        if (credits.length() > 0) {
+        if (credits.length() > 0 && selectedGroupLessonId == 0) {
             b.addView(label("USE AN EXISTING LESSON CREDIT", 10f, muted, true))
             gap(b, 7)
             for (i in 0 until credits.length()) {
@@ -573,7 +597,7 @@ class MainActivity : Activity() {
             }
             gap(b, 12)
         }
-        val trialEligible = teacherData?.optBoolean("trialEligible") == true && selectedDuration == 25
+        val trialEligible = teacherData?.optBoolean("trialEligible") == true && selectedDuration == 25 && selectedGroupLessonId == 0
         if (trialEligible) {
             secondary(b, if (selectedTrial) "✓  Trial lesson (special first-lesson price)" else "Add a trial lesson option") {
                 selectedTrial = !selectedTrial; render()
@@ -586,7 +610,7 @@ class MainActivity : Activity() {
             val payload = JSONObject()
                 .put("teacherId", selectedTeacherId).put("startAt", selectedSlot)
                 .put("duration", selectedDuration).put("trial", selectedTrial)
-                .put("classType", "private").put("packageId", if (selectedTrial) 0 else selectedPackageId)
+                .put("classType", if (selectedGroupLessonId > 0) "semi_private" else "private")\n                .put("groupLessonId", selectedGroupLessonId).put("packageId", if (selectedTrial || selectedGroupLessonId > 0) 0 else selectedPackageId)
             api("POST", "booking", payload) { data, status ->
                 if (status in 200..299) { Toast.makeText(this, "Lesson booking created.", Toast.LENGTH_LONG).show(); screen = "dashboard"; loadDashboard() }
                 else {
