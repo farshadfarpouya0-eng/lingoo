@@ -937,7 +937,7 @@ class MainActivity : Activity() {
         heroCopy.addView(label("YOUR ENGLISH JOURNEY", 8f, gold, true).apply { letterSpacing = .16f })
         gap(heroCopy, 7)
         val placement = data?.optJSONObject("assessment")
-        val currentLevel = if (placement?.optString("status") == "completed") placement.optString("level", "A1") else account?.optString("level", "A1")
+        val currentLevel = if (placement?.optString("status") == "completed") placement.optString("level", "A1") else account?.optString("level", "A1").orEmpty()
         heroCopy.addView(label(currentLevel.ifBlank { "A1" }, 35f, Color.WHITE, true))
         heroCopy.addView(label(if (placement?.optString("status") == "completed") "Your level is saved. Keep building your fluency." else "Find your level and get a learning path that fits.", 11f, Color.rgb(225, 238, 230)))
         gap(heroCopy, 11)
