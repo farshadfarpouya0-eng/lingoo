@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, gt, inArray, lte, ne, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   assessments, lessonPackages, lessons, reviews, teacherBlockedSlots,
@@ -10,7 +10,7 @@ import { createSession, destroySession, getUser, hashPassword, verifyPassword } 
 import { hit, clientIp } from "@/lib/ratelimit";
 import { getSignupConfig } from "@/lib/signup-config";
 import { sendVerificationForNewUser } from "@/lib/auth-flows";
-import { DEFAULT_TIME_ZONE, isValidTimeZone, buildSlots, nowMs } from "@/lib/time";
+import { DEFAULT_TIME_ZONE, isValidTimeZone, buildSlots, isBookingLeadTimeOpen, nowMs } from "@/lib/time";
 import { teacherQuery } from "@/lib/queries";
 import {
   GOALS, getPlacementQuestions, gradePlacement, recommendTeachers,
@@ -22,6 +22,9 @@ import { getPricingConfig } from "@/lib/pricing-config";
 import { PACKAGE_PLANS, quotePackage } from "@/lib/package-pricing";
 import { purchaseLessonPackage } from "@/lib/package-service";
 import { reserveLesson } from "@/lib/lesson-service";
+import { getIntegrationConfig } from "@/lib/integration-config";
+import { demoPaymentsEnabled } from "@/lib/runtime-policy";
+import { ledger } from "@/lib/money";
 import { isAccountSuspended } from "@/lib/account-status";
 
 export const dynamic = "force-dynamic";
@@ -68,7 +71,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
     )).limit(1);
     if (!teacher) return json({ error: "not_found" }, 404);
     const me = await getUser();
-    const [weekly, blocked, booked, teacherReviews, credits, match] = await Promise.all([
+    const [weekly, blocked, booked, teacherReviews, credits, match, previous, groupLessons] = await Promise.all([
       db.select({ weekday: teacherWeeklySlots.weekday, startMinute: teacherWeeklySlots.startMinute, endMinute: teacherWeeklySlots.endMinute })
         .from(teacherWeeklySlots).where(eq(teacherWeeklySlots.teacherId, id)),
       db.select({ startAt: teacherBlockedSlots.startAt, endAt: teacherBlockedSlots.endAt }).from(teacherBlockedSlots)
@@ -287,6 +290,45 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       const allowed = ["placement_required", "balance", "slot", "credit", "trial", "group_unavailable", "group_full", "group_already_joined", "group_payment"];
       return json({ error: allowed.includes(message) ? message : "generic" }, errorStatus(message));
     }
+  }
+
+  if (key === "wallet/topup") {
+    const { user, response } = await student();
+    if (response) return response;
+    const amount = Number(body.amount);
+    if (![2000, 5000, 10000, 20000].includes(amount)) return json({ error: "amount" }, 400);
+    if (!await hit(`topup:${user!.id}`, 10, 3600_000)) return json({ error: "rate" }, 429);
+    const integration = await getIntegrationConfig();
+    const secret = integration.payments.secretKey;
+    if (secret) {
+      const form = new URLSearchParams({
+        mode: "payment",
+        "line_items[0][price_data][currency]": "usd",
+        "line_items[0][price_data][unit_amount]": String(amount),
+        "line_items[0][price_data][product_data][name]": "Lingorain wallet top-up",
+        "line_items[0][quantity]": "1",
+        "metadata[user_id]": String(user!.id),
+        "metadata[amount]": String(amount),
+        success_url: `${req.nextUrl.origin}/dashboard?tab=wallet&ok=paid`,
+        cancel_url: `${req.nextUrl.origin}/dashboard?tab=wallet`,
+      });
+      const stripe = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/x-www-form-urlencoded" },
+        body: form,
+        cache: "no-store",
+      });
+      const payload = await stripe.json() as { url?: string };
+      if (!stripe.ok || !payload.url) return json({ error: "payment_provider" }, 502);
+      return json({ checkoutUrl: payload.url });
+    }
+    if (!demoPaymentsEnabled()) return json({ error: "payments_unavailable" }, 503);
+    await db.transaction(async tx => {
+      await tx.update(users).set({ balance: sql`${users.balance} + ${amount}` }).where(eq(users.id, user!.id));
+      await ledger(tx, user!.id, "topup", amount, "Demo top-up");
+    });
+    const [updated] = await db.select({ balance: users.balance }).from(users).where(eq(users.id, user!.id));
+    return json({ ok: true, balance: updated.balance });
   }
 
   if (key === "packages/purchase") {
