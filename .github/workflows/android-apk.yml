@@ -3,7 +3,7 @@ name: Build Lingorain Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [fix/lingorain-original-capacitor-app]
+    branches: [fix/lingorain-original-capacitor-app, prototype/lingorain-native-student-app]
     paths:
       - "android-app/**"
       - ".github/workflows/android-apk.yml"
@@ -64,7 +64,6 @@ jobs:
           cp "$SPLASH_SOURCE" android-app/app/src/main/assets/public/lingorain-logo.webp
           img "$SPLASH_SOURCE" -strip "$SPLASH_PNG"
 
-          # Launcher assets use the exact green logo recovered from the previous APK.
           for spec in "ldpi 36" "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
             set -- $spec
             density="$1"; size="$2"
@@ -81,8 +80,6 @@ jobs:
             img "$ICON_PNG" -resize "${size}x${size}!" -strip "$dir/ic_launcher_foreground.png"
           done
 
-          # Retain the previous native splash resource coverage, including landscape
-          # and night-mode variants, so the rebuilt APK does not drop the old splash.
           make_splash() {
             local folder="$1" width="$2" height="$3" logo
             logo=$(( (width < height ? width : height) * 80 / 100 ))
@@ -102,7 +99,6 @@ jobs:
               "android-app/app/src/main/res/$folder/splash.png"
           }
 
-          # Original default/portrait splash sizes.
           make_splash drawable 320 480
           make_splash drawable-port-ldpi-v4 240 320
           make_splash drawable-port-mdpi-v4 320 480
@@ -110,16 +106,12 @@ jobs:
           make_splash drawable-port-xhdpi-v4 720 1280
           make_splash drawable-port-xxhdpi-v4 960 1600
           make_splash drawable-port-xxxhdpi-v4 1280 1920
-
-          # Original landscape splash sizes.
           make_splash drawable-land-ldpi-v4 320 240
           make_splash drawable-land-mdpi-v4 480 320
           make_splash drawable-land-hdpi-v4 800 480
           make_splash drawable-land-xhdpi-v4 1280 720
           make_splash drawable-land-xxhdpi-v4 1600 960
           make_splash drawable-land-xxxhdpi-v4 1920 1280
-
-          # Original night-mode splash sizes.
           make_night_splash drawable-night-v8 320 480
           make_night_splash drawable-port-night-ldpi-v8 240 320
           make_night_splash drawable-port-night-mdpi-v8 320 480
