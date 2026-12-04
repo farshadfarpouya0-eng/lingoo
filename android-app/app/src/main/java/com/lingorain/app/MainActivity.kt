@@ -1107,52 +1107,138 @@ class MainActivity : Activity() {
     private fun teacherScheduleScreen(b: LinearLayout) {
         val slots = dashboardData?.optJSONArray("weeklySlots") ?: JSONArray()
         val blocked = dashboardData?.optJSONArray("blockedSlots") ?: JSONArray()
+        val days = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+        if (!scheduleEditorInitialized) {
+            scheduleRanges.clear()
+            selectedScheduleDays.clear()
+            for (i in 0 until slots.length()) {
+                val row = slots.optJSONObject(i) ?: continue
+                val day = row.optInt("weekday").coerceIn(0, 6)
+                scheduleRanges.add(Triple(day, row.optInt("startMinute"), row.optInt("endMinute")))
+                selectedScheduleDays.add(day)
+            }
+            scheduleEditorInitialized = true
+        }
         b.addView(label("My schedule", 26f, forest, true))
         gap(b, 5)
-        b.addView(label("Your availability and unavailable dates.", 12f, muted))
+        b.addView(label("Manage your weekly teaching hours and unavailable dates.", 12f, muted))
         gap(b, 17)
         val summary = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         summary.addView(statTile(slots.length().toString(), "Weekly windows", teal), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
         summary.addView(statTile(blocked.length().toString(), "Blocked times", Color.rgb(173, 132, 61)), LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
         b.addView(summary)
-        gap(b, 20)
-        sectionHeading(b, "Weekly availability", "Saved teaching hours from your account")
-        val days = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
-        if (slots.length() == 0) {
-            gap(b, 8)
-            b.addView(card(Color.WHITE).apply {
-                addView(label("No weekly availability yet", 15f, forest, true))
-                gap(this, 4)
-                addView(label("Add your working hours on the Lingorain website for now. Schedule editing in this mobile workspace is being connected.", 11f, muted))
-            })
-        } else for (i in 0 until slots.length()) {
-            val slot = slots.optJSONObject(i) ?: continue
-            val day = slot.optInt("weekday").coerceIn(0, 6)
-            val start = slot.optInt("startMinute")
-            val end = slot.optInt("endMinute")
-            gap(b, 7)
-            val item = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = rounded(Color.WHITE, 16, line); setPadding(dp(15), dp(13), dp(15), dp(13)) }
-            item.addView(label(days[day], 13f, forest, true), LinearLayout.LayoutParams(dp(48), -2))
-            item.addView(label(String.format(Locale.US, "%02d:%02d – %02d:%02d", start / 60, start % 60, end / 60, end % 60), 13f, teal, true))
-            b.addView(item)
-        }
         gap(b, 21)
-        sectionHeading(b, "Blocked dates", "Times you are not available")
+        sectionHeading(b, "Weekly availability", "Select the days and add time windows")
+        gap(b, 10)
+        val dayRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        days.forEachIndexed { index, day ->
+            val selected = selectedScheduleDays.contains(index)
+            dayRow.addView(label(day, 9f, if (selected) Color.WHITE else forest, true).apply {
+                gravity = Gravity.CENTER
+                background = rounded(if (selected) forest else Color.WHITE, 10, if (selected) forest else line)
+                setPadding(dp(6), dp(12), dp(6), dp(12))
+                setOnClickListener {
+                    if (selectedScheduleDays.contains(index)) selectedScheduleDays.remove(index) else selectedScheduleDays.add(index)
+                    render()
+                }
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+        }
+        b.addView(dayRow)
+        gap(b, 12)
+        val startInput = input(b, "Start time (24h)", "09:00")
+        val endInput = input(b, "End time (24h)", "18:00")
+        secondary(b, "Add time window to selected days") {
+            fun parseMinutes(value: String): Int? {
+                val parts = value.trim().split(":")
+                if (parts.size != 2) return null
+                val h = parts[0].toIntOrNull() ?: return null
+                val m = parts[1].toIntOrNull() ?: return null
+                if (h !in 0..23 || m !in listOf(0, 30)) return null
+                return h * 60 + m
+            }
+            val start = parseMinutes(startInput.text.toString())
+            val end = if (endInput.text.toString().trim() == "24:00") 1440 else parseMinutes(endInput.text.toString())
+            if (selectedScheduleDays.isEmpty() || start == null || end == null || end <= start) {
+                errorText = "Choose at least one day and a valid half-hour time range."
+                render()
+            } else {
+                selectedScheduleDays.forEach { day ->
+                    val range = Triple(day, start, end)
+                    if (!scheduleRanges.contains(range)) scheduleRanges.add(range)
+                }
+                render()
+            }
+        }
+        gap(b, 14)
+        sectionHeading(b, "Your saved windows", "Remove an item with the delete control")
+        val ordered = scheduleRanges.distinct().sortedWith(compareBy<Triple<Int, Int, Int>> { it.first }.thenBy { it.second })
+        if (ordered.isEmpty()) {
+            gap(b, 7)
+            b.addView(card(Color.WHITE).apply { addView(label("No teaching hours selected.", 12f, muted)) })
+        } else ordered.forEach { range ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(Color.WHITE, 13, line)
+                setPadding(dp(12), dp(10), dp(9), dp(10))
+            }
+            row.addView(label(days[range.first], 11f, forest, true), LinearLayout.LayoutParams(dp(48), -2))
+            row.addView(label(String.format(Locale.US, "%02d:%02d – %02d:%02d", range.second / 60, range.second % 60, range.third / 60, range.third % 60), 11f, teal, true), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(label("×", 20f, Color.rgb(170, 72, 64), true).apply {
+                setPadding(dp(10), dp(2), dp(10), dp(2))
+                setOnClickListener { scheduleRanges.remove(range); render() }
+            })
+            gap(b, 6)
+            b.addView(row)
+        }
+        gap(b, 10)
+        error(b)
+        primary(b, "Save weekly schedule") {
+            saveWeeklySchedule(scheduleRanges.distinct().sortedWith(compareBy<Triple<Int, Int, Int>> { it.first }.thenBy { it.second }))
+        }
+        gap(b, 23)
+        sectionHeading(b, "Unavailable dates", "Block up to 24 hours at a time")
+        val defaultDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val date = input(b, "Date (YYYY-MM-DD)", defaultDate)
+        val blockStart = input(b, "From (HH:mm)", "09:00")
+        val blockEnd = input(b, "Until (HH:mm)", "10:00")
+        val reason = input(b, "Reason (optional)", "Personal time")
+        secondary(b, "Add unavailable time") {
+            try {
+                val parser = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                parser.isLenient = false
+                val startDate = parser.parse(date.text.toString().trim() + " " + blockStart.text.toString().trim())
+                val endDate = parser.parse(date.text.toString().trim() + " " + blockEnd.text.toString().trim())
+                if (startDate == null || endDate == null || endDate.time <= startDate.time) throw IllegalArgumentException()
+                createBlockedTime(startDate.toInstant().toString(), endDate.toInstant().toString(), reason.text.toString().trim())
+            } catch (_: Exception) {
+                errorText = "Enter a valid future date and time range."
+                render()
+            }
+        }
+        gap(b, 20)
+        sectionHeading(b, "Blocked dates", "Unavailable times saved to your account")
         if (blocked.length() == 0) {
             gap(b, 8)
             b.addView(card(Color.WHITE).apply { addView(label("No blocked time slots.", 12f, muted)) })
         } else for (i in 0 until blocked.length()) {
             val item = blocked.optJSONObject(i) ?: continue
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(Color.WHITE, 14, line)
+                setPadding(dp(12), dp(12), dp(10), dp(12))
+            }
+            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            details.addView(label(item.optString("reason").ifBlank { "Unavailable" }, 12f, forest, true))
+            details.addView(label(formatSlot(item.optString("startAt")) + " – " + formatSlot(item.optString("endAt")), 9f, muted))
+            row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(label("Remove", 9f, Color.rgb(170, 72, 64), true).apply { setOnClickListener { unblockTime(item.optInt("id")) } })
             gap(b, 7)
-            b.addView(card(Color.WHITE).apply {
-                addView(label(item.optString("reason").ifBlank { "Unavailable" }, 13f, forest, true))
-                gap(this, 4)
-                addView(label(formatSlot(item.optString("startAt")), 11f, muted))
-                addView(label("Until $${formatSlot(item.optString("endAt"))}", 10f, muted))
-            })
+            b.addView(row)
         }
-        gap(b, 16)
-        secondary(b, "Refresh schedule") { loadDashboard() }
+        gap(b, 14)
+        secondary(b, "Refresh schedule") { scheduleEditorInitialized = false; loadDashboard(); screen = "schedule" }
     }
 
     private fun classesScreen(b: LinearLayout) {
