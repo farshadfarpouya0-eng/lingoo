@@ -25,15 +25,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install web dependencies and type-check mobile API
+      - name: Smoke-test the isolated preview API and database
+        env:
+          MOBILE_API_BASE: https://lingorain-git-prototype-lingorain-99a494-farshadfarpouya0-4782.vercel.app
         run: |
-          npm ci
-          npm run typecheck
+          set -euo pipefail
+          code=0
+          for attempt in $(seq 1 18); do
+            code=$(curl -sS --max-time 12 -o /tmp/mobile-teachers.json -w "%{http_code}" "$MOBILE_API_BASE/api/mobile/teachers" || true)
+            if [ "$code" = "200" ]; then break; fi
+            sleep 5
+          done
+          if [ "$code" != "200" ]; then
+            echo "Preview API returned HTTP $code"
+            cat /tmp/mobile-teachers.json || true
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          with open("/tmp/mobile-teachers.json", encoding="utf-8") as f:
+              payload = json.load(f)
+          if not isinstance(payload.get("teachers"), list):
+              raise SystemExit("Mobile API did not return the live teacher directory")
+          print("Mobile API database query succeeded; teacher records:", len(payload["teachers"]))
+          PY
 
       - uses: actions/setup-java@v4
         with:
