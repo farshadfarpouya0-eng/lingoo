@@ -571,7 +571,7 @@ class MainActivity : Activity() {
                 val duration = group.optInt("duration")
                 val places = "${group.optInt("participantCount")} / ${group.optInt("capacity")} places filled"
                 val active = selectedGroupLessonId == groupId
-                val option = label("${formatSlot(iso)}\\n$duration minutes  ·  $places", 12f, if (active) Color.WHITE else forest, true).apply {
+                val option = label("${formatSlot(iso)}\n$duration minutes  ·  $places", 12f, if (active) Color.WHITE else forest, true).apply {
                     background = rounded(if (active) forest else Color.WHITE, 13, if (active) forest else line)
                     setPadding(dp(14), dp(13), dp(14), dp(13))
                     setOnClickListener {
