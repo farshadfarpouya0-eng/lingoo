@@ -92,6 +92,7 @@ class MainActivity : Activity() {
     private val scheduleRanges = mutableListOf<Triple<Int, Int, Int>>()
     private val selectedScheduleDays = mutableSetOf<Int>()
     private var scheduleEditorInitialized = false
+    private val avatarCache = object : android.util.LruCache<String, android.graphics.Bitmap>(4 * 1024 * 1024) {}
     private var teacherDocumentType = "identity"
     private var pendingUploadPurpose = ""
     private var pendingUploadKind = ""
@@ -409,12 +410,10 @@ class MainActivity : Activity() {
         brand.addView(label("Lingorain", 17f, forest, true))
         brand.addView(label(if (user?.optString("role") == "teacher") "TEACHER STUDIO" else "YOUR LEARNING SPACE", 8f, muted, true).apply { letterSpacing = .12f })
         bar.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        bar.addView(label(initials(user?.optString("name") ?: "LR"), 12f, forest, true).apply {
-            gravity = Gravity.CENTER
-            background = rounded(soft, 30)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+        val profileAvatar = avatarView(user?.optString("name") ?: "LR", user?.optString("avatar").orEmpty(), 40).apply {
             setOnClickListener { screen = "profile"; render() }
-        })
+        }
+        bar.addView(profileAvatar, LinearLayout.LayoutParams(dp(40), dp(40)))
         return bar
     }
 
@@ -755,9 +754,7 @@ class MainActivity : Activity() {
         gap(b, 14)
         val profile = card(Color.WHITE)
         val heroRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        heroRow.addView(label(initials(t.optString("name")), 20f, forest, true).apply {
-            gravity = Gravity.CENTER; background = rounded(soft, 20)
-        }, LinearLayout.LayoutParams(dp(68), dp(68)))
+        heroRow.addView(avatarView(t.optString("name"), t.optString("avatar"), 68), LinearLayout.LayoutParams(dp(68), dp(68)))
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
         info.addView(label(t.optString("name"), 20f, forest, true))
         info.addView(label(t.optString("headline"), 12f, muted))
@@ -1555,6 +1552,8 @@ class MainActivity : Activity() {
         gap(b, 7)
         b.addView(label("Your account, learning preferences and profile photo.", 13f, muted))
         gap(b, 16)
+        b.addView(avatarView(account?.optString("name") ?: "Student", account?.optString("avatar").orEmpty(), 76))
+        gap(b, 10)
         secondary(b, "Change profile photo") { choosePrivateUpload("avatar") }
         gap(b, 16)
         val name = input(b, "Full name", "Your name")
@@ -1591,6 +1590,8 @@ class MainActivity : Activity() {
         gap(b, 7)
         b.addView(label("Your public identity, teaching details and verification media.", 13f, muted))
         gap(b, 16)
+        b.addView(avatarView(user?.optString("name") ?: "Teacher", user?.optString("avatar").orEmpty(), 76))
+        gap(b, 8)
         secondary(b, "Change profile photo") { choosePrivateUpload("avatar") }
         gap(b, 14)
         val name = input(b, "Full name", "Your name").apply { setText(user?.optString("name") ?: "") }
@@ -2113,6 +2114,63 @@ class MainActivity : Activity() {
         this.text = text; textSize = size; setTextColor(color)
         typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
         includeFontPadding = false; setLineSpacing(dp(3).toFloat(), 1.08f)
+    }
+
+    private fun avatarView(name: String, rawUrl: String, sizeDp: Int): View {
+        val frame = FrameLayout(this)
+        val fallback = label(initials(name), 18f, forest, true).apply {
+            gravity = Gravity.CENTER
+            background = circle(soft)
+        }
+        frame.addView(fallback, FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp)))
+        val url = when {
+            rawUrl.startsWith("http://") || rawUrl.startsWith("https://") -> rawUrl
+            rawUrl.startsWith("/") -> apiBase + rawUrl
+            else -> ""
+        }
+        if (url.isNotBlank()) {
+            frame.tag = url
+            val cached = avatarCache.get(url)
+            if (cached != null) {
+                val image = ImageView(this).apply {
+                    setImageBitmap(cached)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = circle(soft)
+                    clipToOutline = true
+                }
+                frame.removeAllViews()
+                frame.addView(image, FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp)))
+            } else {
+                avatarIo.execute {
+                    val bitmap = try {
+                        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 5000
+                            readTimeout = 7000
+                            instanceFollowRedirects = true
+                        }
+                        val value = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                        connection.disconnect()
+                        value
+                    } catch (_: Exception) { null }
+                    if (bitmap != null) {
+                        avatarCache.put(url, bitmap)
+                        runOnUiThread {
+                            if (frame.tag == url) {
+                                val image = ImageView(this).apply {
+                                    setImageBitmap(bitmap)
+                                    scaleType = ImageView.ScaleType.CENTER_CROP
+                                    background = circle(soft)
+                                    clipToOutline = true
+                                }
+                                frame.removeAllViews()
+                                frame.addView(image, FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return frame
     }
 
     private fun gradient(startColor: Int, endColor: Int, radius: Int): GradientDrawable =
