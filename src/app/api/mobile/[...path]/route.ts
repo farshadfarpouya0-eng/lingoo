@@ -1,0 +1,377 @@
+import { NextRequest, NextResponse } from "next/server";
+import { randomBytes } from "node:crypto";
+import { and, desc, eq, gt, inArray, lte, ne, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  assessments, lessonPackages, lessons, lessonParticipants, reviews, teacherBlockedSlots,
+  teacherProfiles, teacherWeeklySlots, users,
+} from "@/db/schema";
+import { createSession, destroySession, getUser, hashPassword, verifyPassword } from "@/lib/auth";
+import { hit, clientIp } from "@/lib/ratelimit";
+import { getSignupConfig } from "@/lib/signup-config";
+import { sendVerificationForNewUser } from "@/lib/auth-flows";
+import { DEFAULT_TIME_ZONE, isValidTimeZone, buildSlots, isBookingLeadTimeOpen, nowMs } from "@/lib/time";
+import { teacherQuery } from "@/lib/queries";
+import {
+  GOALS, getPlacementQuestions, gradePlacement, recommendTeachers,
+  getLatestAssessment, getLatestCompletedAssessment, getTeachersByIds,
+  rankTeachers, shortlistIds, selectedPlacementTutor, confirmPlacementTutor,
+} from "@/lib/placement";
+import { publicSlotInstants } from "@/lib/student-schedule";
+import { getPricingConfig } from "@/lib/pricing-config";
+import { PACKAGE_PLANS, quotePackage } from "@/lib/package-pricing";
+import { purchaseLessonPackage } from "@/lib/package-service";
+import { reserveLesson } from "@/lib/lesson-service";
+import { getIntegrationConfig } from "@/lib/integration-config";
+import { demoPaymentsEnabled } from "@/lib/runtime-policy";
+import { ledger } from "@/lib/money";
+import { isAccountSuspended } from "@/lib/account-status";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+type Ctx = { params: Promise<{ path: string[] }> };
+const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const safeUser = (u: Awaited<ReturnType<typeof getUser>>) => u ? ({
+  id: u.id, name: u.name, email: u.email, role: u.role, avatar: u.avatar,
+  nativeLang: u.nativeLang, level: u.level, balance: u.balance, timeZone: u.timeZone,
+}) : null;
+async function student() {
+  const u = await getUser();
+  if (!u) return { user: null, response: json({ error: "unauthorized" }, 401) };
+  if (u.role !== "student") return { user: null, response: json({ error: "student_only" }, 403) };
+  return { user: u, response: null };
+}
+function errorStatus(message: string) {
+  if (message === "balance") return 402;
+  if (message === "unauthorized" || message === "forbidden") return 401;
+  if (message === "placement_required") return 409;
+  if (message === "slot" || message === "credit" || message === "trial" || message.startsWith("group_")) return 409;
+  return 400;
+}
+
+export async function GET(_req: NextRequest, { params }: Ctx) {
+  const path = (await params).path || [];
+  const key = path.join("/");
+  if (key === "me") return json({ user: safeUser(await getUser()) });
+  if (key === "teachers") {
+    const rows = await teacherQuery()
+      .where(and(eq(users.role, "teacher"), eq(teacherProfiles.active, true),
+        or(eq(users.suspended, false), lte(users.suspendedUntil, new Date()))))
+      .orderBy(desc(teacherProfiles.rating), desc(teacherProfiles.reviewsCount)).limit(60);
+    return json({ teachers: rows });
+  }
+  if (path[0] === "teachers" && path.length === 2) {
+    const id = Number(path[1]);
+    if (!Number.isSafeInteger(id) || id < 1) return json({ error: "not_found" }, 404);
+    const [teacher] = await teacherQuery().where(and(
+      eq(users.role, "teacher"), eq(teacherProfiles.userId, id), eq(teacherProfiles.active, true),
+      or(eq(users.suspended, false), lte(users.suspendedUntil, new Date())),
+    )).limit(1);
+    if (!teacher) return json({ error: "not_found" }, 404);
+    const me = await getUser();
+    const [weekly, blocked, booked, teacherReviews, credits, match, previous, groupLessons] = await Promise.all([
+      db.select({ weekday: teacherWeeklySlots.weekday, startMinute: teacherWeeklySlots.startMinute, endMinute: teacherWeeklySlots.endMinute })
+        .from(teacherWeeklySlots).where(eq(teacherWeeklySlots.teacherId, id)),
+      db.select({ startAt: teacherBlockedSlots.startAt, endAt: teacherBlockedSlots.endAt }).from(teacherBlockedSlots)
+        .where(and(eq(teacherBlockedSlots.teacherId, id), gt(teacherBlockedSlots.endAt, new Date()))),
+      db.select({ startAt: lessons.startAt, duration: lessons.duration }).from(lessons).where(and(
+        me ? or(eq(lessons.teacherId, id), eq(lessons.studentId, me.id)) : eq(lessons.teacherId, id),
+        ne(lessons.status, "cancelled"), gt(lessons.startAt, new Date(nowMs() - 3600_000)),
+      )),
+      db.select({ rating: reviews.rating, comment: reviews.comment, name: users.name, avatar: users.avatar })
+        .from(reviews).innerJoin(users, eq(users.id, reviews.studentId))
+        .where(eq(reviews.teacherId, id)).orderBy(desc(reviews.createdAt)).limit(10),
+      me?.role === "student" ? db.select({
+        id: lessonPackages.id, duration: lessonPackages.duration,
+        remainingLessons: lessonPackages.remainingLessons, unitPrice: lessonPackages.unitPrice,
+      }).from(lessonPackages).where(and(
+        eq(lessonPackages.studentId, me.id), eq(lessonPackages.teacherId, id), gt(lessonPackages.remainingLessons, 0),
+      )) : Promise.resolve([]),
+      me?.role === "student" ? getLatestCompletedAssessment(me.id) : Promise.resolve(null),
+      me?.role === "student" ? db.select({ id: lessons.id }).from(lessons).where(and(eq(lessons.studentId, me.id), eq(lessons.teacherId, id), ne(lessons.status, "cancelled"))).limit(1) : Promise.resolve([]),
+      db.select({ id: lessons.id, startAt: lessons.startAt, duration: lessons.duration, capacity: lessons.capacity }).from(lessons).where(and(
+        eq(lessons.teacherId, id), eq(lessons.classType, "semi_private"), inArray(lessons.status, ["pending", "confirmed"]), gt(lessons.startAt, new Date()),
+      )),
+    ]);
+    const avail = {
+      ...teacher,
+      weeklySlots: weekly.length ? weekly : null,
+      blocked: [
+        ...blocked.map(x => ({ start: x.startAt.getTime(), end: x.endAt.getTime() })),
+        ...booked.map(x => ({ start: x.startAt.getTime(), end: x.startAt.getTime() + x.duration * 60_000 })),
+      ],
+    };
+    const slots25 = publicSlotInstants(buildSlots("en", avail, new Set<number>(), 25));
+    const slots50 = publicSlotInstants(buildSlots("en", avail, new Set<number>(), 50));
+    const isChosen = !!me && selectedPlacementTutor(match) === id;
+    const canBook = !!me && me.role === "student" && (match?.method !== "written" || isChosen || credits.length > 0);
+    return json({
+      teacher, slots25, slots50, reviews: teacherReviews, credits,
+      canBook, requiresTeacherChoice: !!me && match?.method === "written" && !isChosen && !credits.length,
+      studentTimeZone: me?.timeZone || null, serverNowMs: Date.now(),
+      pricing: await getPricingConfig(),
+    });
+  }
+  if (key === "assessment/questions") {
+    const goal = _req.nextUrl.searchParams.get("goal") || "";
+    return json({ goals: GOALS, questions: getPlacementQuestions(goal), goal });
+  }
+  if (key === "assessment") {
+    const { user, response } = await student();
+    if (response) return response;
+    const latest = await getLatestAssessment(user!.id);
+    if (latest?.status === "completed" && latest.level) {
+      const ids = shortlistIds(latest);
+      const teachers = await getTeachersByIds(ids);
+      const ranked = rankTeachers(teachers, {
+        level: latest.level as "A1" | "A2" | "B1" | "B2" | "C1",
+        goal: latest.goal, audience: latest.audience, nativeLang: user!.nativeLang,
+      });
+      return json({ assessment: latest, teachers: ranked.map(r => ({
+        ...teachers.find(t => t.id === r.id), matchReasons: r.reasons, score: r.score,
+      })) });
+    }
+    return json({ assessment: latest, teachers: [] });
+  }
+  if (key === "packages") {
+    const { user, response } = await student();
+    if (response) return response;
+    const [current, owned, pricing] = await Promise.all([
+      getLatestAssessment(user!.id),
+      db.select({
+        id: lessonPackages.id, teacherId: lessonPackages.teacherId, teacherName: users.name, avatar: users.avatar,
+        duration: lessonPackages.duration, totalLessons: lessonPackages.totalLessons,
+        remainingLessons: lessonPackages.remainingLessons, unitPrice: lessonPackages.unitPrice,
+        discountPercent: lessonPackages.discountPercent,
+      }).from(lessonPackages).innerJoin(users, eq(users.id, lessonPackages.teacherId))
+        .where(eq(lessonPackages.studentId, user!.id)).orderBy(desc(lessonPackages.createdAt)),
+      getPricingConfig(),
+    ]);
+    const selectedId = current?.method === "written" && current.status === "completed" ? selectedPlacementTutor(current) : null;
+    const [assignedTeacher] = selectedId ? await teacherQuery().where(and(
+      eq(users.id, selectedId), eq(users.role, "teacher"), eq(teacherProfiles.active, true),
+      or(eq(users.suspended, false), lte(users.suspendedUntil, new Date())),
+    )).limit(1) : [];
+    return json({
+      balance: user!.balance, owned, currentAssessment: current,
+      assignedTeacher: assignedTeacher ? { ...assignedTeacher, price: pricing.student50, price25: pricing.student25 } : null,
+      plans: PACKAGE_PLANS, pricing,
+      nextStep: current?.method === "written" && current.status === "completed" ? "choose_teacher" : "browse_teachers",
+    });
+  }
+  if (key === "dashboard") {
+    const { user, response } = await student();
+    if (response) return response;
+    const groupSeatRows = await db.select({ lessonId: lessonParticipants.lessonId }).from(lessonParticipants)
+      .where(and(eq(lessonParticipants.studentId, user!.id), inArray(lessonParticipants.status, ["booked", "attended"])));
+    const groupLessonIds = [...new Set(groupSeatRows.map(row => row.lessonId))];
+    const lessonScope = groupLessonIds.length
+      ? or(eq(lessons.studentId, user!.id), inArray(lessons.id, groupLessonIds))
+      : eq(lessons.studentId, user!.id);
+    const [packageRows, lessonRows, latest] = await Promise.all([
+      db.select({
+        id: lessonPackages.id, teacherId: lessonPackages.teacherId, teacherName: users.name,
+        avatar: users.avatar, duration: lessonPackages.duration, totalLessons: lessonPackages.totalLessons,
+        remainingLessons: lessonPackages.remainingLessons, unitPrice: lessonPackages.unitPrice,
+      }).from(lessonPackages).innerJoin(users, eq(users.id, lessonPackages.teacherId))
+        .where(eq(lessonPackages.studentId, user!.id)).orderBy(desc(lessonPackages.createdAt)),
+      db.select({
+        id: lessons.id, teacherId: lessons.teacherId, teacherName: users.name, teacherAvatar: users.avatar,
+        startAt: lessons.startAt, duration: lessons.duration, status: lessons.status, price: lessons.price,
+        topic: lessons.topic, trial: lessons.trial, classType: lessons.classType,
+      }).from(lessons).innerJoin(users, eq(users.id, lessons.teacherId))
+        .where(lessonScope).orderBy(desc(lessons.startAt)).limit(50),
+      getLatestAssessment(user!.id),
+    ]);
+    return json({ user: safeUser(user), packages: packageRows, lessons: lessonRows, assessment: latest });
+  }
+  return json({ error: "not_found" }, 404);
+}
+
+export async function POST(req: NextRequest, { params }: Ctx) {
+  const path = (await params).path || [];
+  const key = path.join("/");
+  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+
+  if (key === "auth/login") {
+    const email = String(body.email || "").trim().toLowerCase().slice(0, 254);
+    const password = String(body.password || "").slice(0, 200);
+    const ip = await clientIp();
+    if ((ip !== "untrusted-proxy-disabled" && !await hit(`login:ip:${ip}`, 30, 600_000))
+      || !await hit(`login:email:${email}`, 8, 600_000)) return json({ error: "rate" }, 429);
+    const [account] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+    if (!account || !verifyPassword(password, account.passwordHash)) return json({ error: "invalid" }, 401);
+    if (!account.emailVerified && (await getSignupConfig()).requireEmailVerification) return json({ error: "verify" }, 403);
+    if (isAccountSuspended(account.suspended, account.suspendedUntil)) return json({ error: "suspended" }, 403);
+    await createSession(account.id);
+    return json({ user: safeUser(account) });
+  }
+
+  if (key === "auth/register") {
+    const ip = await clientIp();
+    if (ip !== "untrusted-proxy-disabled" && !await hit(`reg:ip:${ip}`, 10, 3600_000)) return json({ error: "rate" }, 429);
+    const name = String(body.name || "").trim().slice(0, 60);
+    const email = String(body.email || "").trim().toLowerCase().slice(0, 254);
+    const password = String(body.password || "").slice(0, 200);
+    const nativeLang = ["en", "ja", "zh"].includes(String(body.nativeLang)) ? String(body.nativeLang) : "en";
+    if (!emailPattern.test(email) || name.length < 2 || password.length < 12) return json({ error: "fill" }, 400);
+    if (!await hit(`reg:email:${email}`, 5, 3600_000)) return json({ error: "rate" }, 429);
+    const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+    if (existing) return json({ error: "exists" }, 409);
+    const { requireEmailVerification } = await getSignupConfig();
+    const requestedZone = String(body.timeZone || "");
+    const timeZone = isValidTimeZone(requestedZone) ? requestedZone : DEFAULT_TIME_ZONE[nativeLang as "en" | "ja" | "zh"];
+    let account;
+    try {
+      [account] = await db.insert(users).values({
+        email, name, passwordHash: hashPassword(password), role: "student", nativeLang,
+        emailVerified: !requireEmailVerification, timeZone,
+        referralCode: randomBytes(6).toString("hex").toUpperCase(),
+        avatar: `https://api.dicebear.com/9.x/notionists/svg?seed=${encodeURIComponent(name)}`,
+      }).returning();
+    } catch { return json({ error: "exists" }, 409); }
+    if (requireEmailVerification) {
+      try { await sendVerificationForNewUser(account.id); }
+      catch { return json({ error: "email_setup_needed" }, 503); }
+      return json({ verificationRequired: true });
+    }
+    await createSession(account.id);
+    return json({ user: safeUser(account) }, 201);
+  }
+
+  if (key === "auth/logout") {
+    await destroySession();
+    return json({ ok: true });
+  }
+
+  if (key === "profile/update") {
+    const { user, response } = await student();
+    if (response) return response;
+    const name = String(body.name || "").trim().slice(0, 60);
+    const level = ["A1", "A2", "B1", "B2", "C1", "C2"].includes(String(body.level)) ? String(body.level) : user!.level;
+    const nativeLang = ["en", "ja", "zh"].includes(String(body.nativeLang)) ? String(body.nativeLang) : user!.nativeLang;
+    const requestedZone = String(body.timeZone || "");
+    const timeZone = isValidTimeZone(requestedZone) ? requestedZone : user!.timeZone;
+    if (name.length < 2) return json({ error: "name" }, 400);
+    await db.update(users).set({ name, level, nativeLang, timeZone }).where(eq(users.id, user!.id));
+    const [updated] = await db.select().from(users).where(eq(users.id, user!.id)).limit(1);
+    return json({ ok: true, user: safeUser(updated as Awaited<ReturnType<typeof getUser>>) });
+  }
+
+  if (key === "assessment") {
+    const { user, response } = await student();
+    if (response) return response;
+    if (!await hit(`placement:${user!.id}`, 10, 3600_000)) return json({ error: "rate" }, 429);
+    const goal = GOALS.includes(String(body.goal || "") as (typeof GOALS)[number]) ? String(body.goal) : "";
+    const audience = body.audience === "kids" ? "kids" : "adults";
+    const answers = body.answers;
+    const questions = getPlacementQuestions(goal);
+    if (!Array.isArray(answers) || answers.length !== questions.length ||
+      !answers.every(v => Number.isInteger(v) && Number(v) >= 0 && Number(v) < 4)) return json({ error: "answers" }, 400);
+    const normalized = answers as number[];
+    const { score, level } = gradePlacement(normalized, goal);
+    const matches = await recommendTeachers({ level, goal, audience, nativeLang: user!.nativeLang });
+    const [assessment] = await db.transaction(async tx => {
+      await tx.update(users).set({ level }).where(eq(users.id, user!.id));
+      return tx.insert(assessments).values({
+        studentId: user!.id, method: "written", status: "completed", goal, audience,
+        score, level, answers: normalized, recommendedIds: matches.map(m => m.id),
+      }).returning();
+    });
+    const teachers = await getTeachersByIds(matches.map(m => m.id));
+    const ranked = rankTeachers(teachers, { level, goal, audience, nativeLang: user!.nativeLang });
+    return json({ assessment, teachers: ranked.map(r => ({
+      ...teachers.find(t => t.id === r.id), matchReasons: r.reasons, score: r.score,
+    })) }, 201);
+  }
+
+  if (key === "assessment/choose-teacher") {
+    const { user, response } = await student();
+    if (response) return response;
+    const assessmentId = Number(body.assessmentId), teacherId = Number(body.teacherId);
+    if (!await confirmPlacementTutor(user!.id, assessmentId, teacherId)) return json({ error: "choose" }, 409);
+    return json({ ok: true, teacherId });
+  }
+
+  if (key === "booking") {
+    const { user, response } = await student();
+    if (response) return response;
+    if (!await hit(`book:${user!.id}`, 30, 3600_000)) return json({ error: "rate" }, 429);
+    try {
+      const startAt = new Date(String(body.startAt || ""));
+      const result = await reserveLesson(user!.id, {
+        teacherId: Number(body.teacherId), startAt, duration: Number(body.duration || 50),
+        trial: body.trial === true, packageId: Number(body.packageId) || undefined,
+        topic: String(body.topic || "").slice(0, 200),
+        classType: body.classType === "semi_private" ? "semi_private" : "private",
+        groupLessonId: Number(body.groupLessonId) || undefined,
+      });
+      return json({ ok: true, booking: result }, 201);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "generic";
+      const allowed = ["placement_required", "balance", "slot", "credit", "trial", "group_unavailable", "group_full", "group_already_joined", "group_payment"];
+      return json({ error: allowed.includes(message) ? message : "generic" }, errorStatus(message));
+    }
+  }
+
+  if (key === "wallet/topup") {
+    const { user, response } = await student();
+    if (response) return response;
+    const amount = Number(body.amount);
+    if (![2000, 5000, 10000, 20000].includes(amount)) return json({ error: "amount" }, 400);
+    if (!await hit(`topup:${user!.id}`, 10, 3600_000)) return json({ error: "rate" }, 429);
+    const integration = await getIntegrationConfig();
+    const secret = integration.payments.secretKey;
+    if (secret) {
+      const form = new URLSearchParams({
+        mode: "payment",
+        "line_items[0][price_data][currency]": "usd",
+        "line_items[0][price_data][unit_amount]": String(amount),
+        "line_items[0][price_data][product_data][name]": "Lingorain wallet top-up",
+        "line_items[0][quantity]": "1",
+        "metadata[user_id]": String(user!.id),
+        "metadata[amount]": String(amount),
+        success_url: `${req.nextUrl.origin}/dashboard?tab=wallet&ok=paid`,
+        cancel_url: `${req.nextUrl.origin}/dashboard?tab=wallet`,
+      });
+      const stripe = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/x-www-form-urlencoded" },
+        body: form,
+        cache: "no-store",
+      });
+      const payload = await stripe.json() as { url?: string };
+      if (!stripe.ok || !payload.url) return json({ error: "payment_provider" }, 502);
+      return json({ checkoutUrl: payload.url });
+    }
+    if (!demoPaymentsEnabled()) return json({ error: "payments_unavailable" }, 503);
+    await db.transaction(async tx => {
+      await tx.update(users).set({ balance: sql`${users.balance} + ${amount}` }).where(eq(users.id, user!.id));
+      await ledger(tx, user!.id, "topup", amount, "Demo top-up");
+    });
+    const [updated] = await db.select({ balance: users.balance }).from(users).where(eq(users.id, user!.id));
+    return json({ ok: true, balance: updated.balance });
+  }
+
+  if (key === "packages/purchase") {
+    const { user, response } = await student();
+    if (response) return response;
+    try {
+      const pack = await purchaseLessonPackage(user!.id, {
+        teacherId: Number(body.teacherId), duration: Number(body.duration), count: Number(body.count),
+        purchaseKey: String(body.purchaseKey || ""), expectedTotal: Number(body.expectedTotal),
+      });
+      return json({ ok: true, package: {
+        id: pack.id, teacherId: pack.teacherId, duration: pack.duration,
+        totalLessons: pack.totalLessons, remainingLessons: pack.remainingLessons, totalPrice: pack.totalPrice,
+      } }, 201);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "generic";
+      return json({ error: ["plan", "balance", "placement_required", "forbidden"].includes(message) ? message : "generic" }, errorStatus(message));
+    }
+  }
+
+  return json({ error: "not_found" }, 404);
+}
