@@ -42,7 +42,7 @@ import javax.crypto.spec.GCMParameterSpec
 import java.security.KeyStore
 
 class MainActivity : Activity() {
-    private val apiBase = "https://lingorain-git-prototype-lingorain-99a494-farshadfarpouya0-4782.vercel.app"
+    private val apiBase = "https://lingorain.vercel.app"
     private val forest = Color.rgb(18, 62, 57)
     private val teal = Color.rgb(27, 112, 98)
     private val paper = Color.rgb(247, 249, 246)
