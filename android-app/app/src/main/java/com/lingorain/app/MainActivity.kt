@@ -78,6 +78,8 @@ class MainActivity : Activity() {
     private var packageDuration = 50
     private var packageCount = 10
     private var loginEmail = ""
+    private var profileLevel = "A1"
+    private var profileLang = "en"
     private var pendingCheckoutUrl = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -805,19 +807,36 @@ class MainActivity : Activity() {
 
     private fun profileScreen(b: LinearLayout) {
         val account = user
+        profileLevel = account?.optString("level", "A1")?.ifBlank { "A1" } ?: "A1"
+        profileLang = account?.optString("nativeLang", "en")?.ifBlank { "en" } ?: "en"
         b.addView(label("My profile", 25f, forest, true))
+        gap(b, 8)
+        b.addView(label("Manage your Lingorain account details.", 13f, muted))
+        gap(b, 16)
+        val name = input(b, "Full name", "Your name")
+        name.setText(account?.optString("name") ?: "")
+        b.addView(label("YOUR ENGLISH LEVEL", 10f, muted, true))
+        gap(b, 8)
+        choiceRow(b, listOf("A1" to "A1", "A2" to "A2", "B1" to "B1", "B2" to "B2", "C1" to "C1", "C2" to "C2"), profileLevel) { profileLevel = it; render() }
+        gap(b, 16)
+        b.addView(label("NATIVE LANGUAGE", 10f, muted, true))
+        gap(b, 8)
+        choiceRow(b, listOf("English" to "en", "日本語" to "ja", "中文" to "zh"), profileLang) { profileLang = it; render() }
+        gap(b, 16)
+        b.addView(label("Time zone: ${TimeZone.getDefault().id}", 11f, muted))
         gap(b, 14)
-        b.addView(card(Color.WHITE).apply {
-            addView(label(account?.optString("name") ?: "Lingorain student", 19f, forest, true))
-            addView(label(account?.optString("email") ?: "", 12f, muted))
-            gap(this, 12)
-            addView(label("English level", 10f, muted, true))
-            addView(label(account?.optString("level", "Not assessed") ?: "Not assessed", 16f, teal, true))
-            gap(this, 9)
-            addView(label("Time zone", 10f, muted, true))
-            addView(label(account?.optString("timeZone", ZoneId.systemDefault().id) ?: ZoneId.systemDefault().id, 13f, ink))
-        })
-        gap(b, 18)
+        error(b)
+        primary(b, "Save changes") {
+            api("POST", "profile/update", JSONObject().put("name", name.text.toString().trim())
+                .put("level", profileLevel).put("nativeLang", profileLang).put("timeZone", TimeZone.getDefault().id)) { data, status ->
+                if (status in 200..299 && data != null) {
+                    user = data.optJSONObject("user") ?: user
+                    Toast.makeText(this, "Profile updated.", Toast.LENGTH_SHORT).show()
+                    render()
+                } else { errorText = if (data?.optString("error") == "name") "Please enter your full name." else "Profile could not be updated."; render() }
+            }
+        }
+        gap(b, 12)
         secondary(b, "Sign out") { logout() }
     }
 
