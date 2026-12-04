@@ -1067,6 +1067,10 @@ class MainActivity : Activity() {
     }
 
     private fun profileScreen(b: LinearLayout) {
+        if (user?.optString("role") == "teacher") {
+            teacherProfileScreen(b)
+            return
+        }
         val account = user
         if (!profileLoaded) {
             profileLevel = account?.optString("level", "A1")?.ifBlank { "A1" } ?: "A1"
@@ -1102,6 +1106,55 @@ class MainActivity : Activity() {
         }
         gap(b, 12)
         secondary(b, "Sign out") { logout() }
+    }
+
+    private fun teacherProfileScreen(b: LinearLayout) {
+        val profile = dashboardData?.optJSONObject("teacher")
+        b.addView(label("Teacher profile", 25f, forest, true))
+        gap(b, 7)
+        b.addView(label("Keep your public teaching profile complete and up to date.", 13f, muted))
+        gap(b, 16)
+        val name = input(b, "Full name", "Your name").apply { setText(user?.optString("name") ?: "") }
+        val headline = input(b, "Teaching headline", "e.g. Certified English teacher")
+            .apply { setText(profile?.optString("headline") ?: "") }
+        val bio = input(b, "Teaching biography", "Introduce your teaching style and experience")
+            .apply { setText(profile?.optString("bio") ?: "") }
+        val country = input(b, "Country", "Country").apply { setText(profile?.optString("country") ?: "") }
+        val accent = input(b, "Accent", "e.g. American English").apply { setText(profile?.optString("accent") ?: "") }
+        val speaks = input(b, "Languages", "e.g. English, Persian").apply { setText(profile?.optString("speaks") ?: "") }
+        val tags = input(b, "Specialties", "Separate topics with commas").apply { setText(profile?.optString("tags") ?: "") }
+        val levels = input(b, "Teaching levels", "e.g. A1, A2, B1, B2").apply { setText(profile?.optString("levels") ?: "") }
+        val price = input(b, "Lesson price (50 minutes)", "Enter price", InputType.TYPE_CLASS_NUMBER)
+            .apply { setText(profile?.optInt("price", 0)?.takeIf { it > 0 }?.toString() ?: "") }
+        gap(b, 12)
+        b.addView(label("PROFILE STATUS", 10f, teal, true))
+        gap(b, 6)
+        b.addView(pill(if (profile?.optBoolean("active") == true) "PUBLIC PROFILE ACTIVE" else "WAITING FOR ADMIN APPROVAL"))
+        gap(b, 14)
+        error(b)
+        primary(b, "Save teacher profile") {
+            val payload = JSONObject()
+                .put("name", name.text.toString().trim())
+                .put("headline", headline.text.toString().trim())
+                .put("bio", bio.text.toString().trim())
+                .put("country", country.text.toString().trim())
+                .put("accent", accent.text.toString().trim())
+                .put("speaks", speaks.text.toString().trim())
+                .put("tags", tags.text.toString().trim())
+                .put("levels", levels.text.toString().trim())
+                .put("price", price.text.toString().trim().toIntOrNull() ?: 0)
+                .put("timeZone", TimeZone.getDefault().id)
+            api("POST", "profile/update", payload) { response, status ->
+                if (status in 200..299) {
+                    user = response?.optJSONObject("user") ?: user
+                    response?.optJSONObject("teacher")?.let { dashboardData?.put("teacher", it) }
+                    Toast.makeText(this, "Teacher profile saved.", Toast.LENGTH_SHORT).show()
+                    render()
+                } else { errorText = "Teacher profile could not be saved."; render() }
+            }
+        }
+        gap(b, 12)
+        secondary(b, "Refresh teacher data") { loadDashboard() }
     }
 
     private fun walletScreen(b: LinearLayout) {
