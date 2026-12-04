@@ -1737,8 +1737,7 @@ class MainActivity : Activity() {
         val speaks = input(b, "Languages", "e.g. English, Persian").apply { setText(profile?.optString("speaks") ?: "") }
         val tags = input(b, "Specialties", "Separate topics with commas").apply { setText(profile?.optString("tags") ?: "") }
         val levels = input(b, "Teaching levels", "e.g. A1, A2, B1, B2").apply { setText(profile?.optString("levels") ?: "") }
-        val price = input(b, "Lesson price (50 minutes)", "Enter price", InputType.TYPE_CLASS_NUMBER)
-            .apply { setText(profile?.optInt("price", 0)?.takeIf { it > 0 }?.toString() ?: "") }
+        b.addView(label("Lesson pricing is managed by Lingorain's platform settings.", 10f, muted))
         gap(b, 12)
         b.addView(label("PROFILE STATUS", 10f, teal, true))
         gap(b, 6)
@@ -1755,7 +1754,6 @@ class MainActivity : Activity() {
                 .put("speaks", speaks.text.toString().trim())
                 .put("tags", tags.text.toString().trim())
                 .put("levels", levels.text.toString().trim())
-                .put("price", price.text.toString().trim().toIntOrNull() ?: 0)
                 .put("timeZone", TimeZone.getDefault().id)
             api("POST", "profile/update", payload) { response, status ->
                 if (status in 200..299) {
