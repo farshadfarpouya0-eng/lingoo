@@ -83,6 +83,14 @@ class MainActivity : Activity() {
     private var profileLang = "en"
     private var profileLoaded = false
     private var pendingCheckoutUrl = ""
+    private var roleChoice = "student"
+    private var walletData: JSONObject? = null
+    private var messagesData: JSONObject? = null
+    private var selectedMessageContactId = 0
+    private var payoutMethod = "Bank"
+    private val scheduleRanges = mutableListOf<Triple<Int, Int, Int>>()
+    private val selectedScheduleDays = mutableSetOf<Int>()
+    private var scheduleEditorInitialized = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
