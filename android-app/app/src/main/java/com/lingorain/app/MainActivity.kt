@@ -835,7 +835,11 @@ class MainActivity : Activity() {
 
     private fun profileScreen(b: LinearLayout) {
         val account = user
-        if (!profileLoaded) {\n            profileLevel = account?.optString("level", "A1")?.ifBlank { "A1" } ?: "A1"\n            profileLang = account?.optString("nativeLang", "en")?.ifBlank { "en" } ?: "en"\n            profileLoaded = true\n        }
+        if (!profileLoaded) {
+            profileLevel = account?.optString("level", "A1")?.ifBlank { "A1" } ?: "A1"
+            profileLang = account?.optString("nativeLang", "en")?.ifBlank { "en" } ?: "en"
+            profileLoaded = true
+        }
         b.addView(label("My profile", 25f, forest, true))
         gap(b, 8)
         b.addView(label("Manage your Lingorain account details.", 13f, muted))
