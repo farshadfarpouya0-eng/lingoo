@@ -335,7 +335,6 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     const requestedZone = String(body.timeZone || "");
     const timeZone = isValidTimeZone(requestedZone) ? requestedZone : current.timeZone;
     if (current.role === "teacher") {
-      const priceValue = Number(body.price);
       const [existing] = await db.select().from(teacherProfiles).where(eq(teacherProfiles.userId, current.id)).limit(1);
       await db.update(users).set({ name, timeZone }).where(eq(users.id, current.id));
       await db.update(teacherProfiles).set({
@@ -346,7 +345,6 @@ export async function POST(req: NextRequest, { params }: Ctx) {
         speaks: String(body.speaks ?? existing?.speaks ?? "").trim().slice(0, 200),
         tags: String(body.tags ?? existing?.tags ?? "").trim().slice(0, 500),
         levels: String(body.levels ?? existing?.levels ?? "").trim().slice(0, 200),
-        price: Number.isFinite(priceValue) && priceValue >= 500 && priceValue <= 1000000 ? Math.round(priceValue) : (existing?.price ?? 0),
         timeZone,
       }).where(eq(teacherProfiles.userId, current.id));
       const [updated] = await db.select().from(users).where(eq(users.id, current.id)).limit(1);
