@@ -92,6 +92,7 @@ class MainActivity : Activity() {
     private val scheduleRanges = mutableListOf<Triple<Int, Int, Int>>()
     private val selectedScheduleDays = mutableSetOf<Int>()
     private var scheduleEditorInitialized = false
+    private val avatarIo = Executors.newFixedThreadPool(2)
     private val avatarCache = object : android.util.LruCache<String, android.graphics.Bitmap>(4 * 1024 * 1024) {}
     private var teacherDocumentType = "identity"
     private var pendingUploadPurpose = ""
