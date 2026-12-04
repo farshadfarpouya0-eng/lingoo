@@ -430,7 +430,7 @@ class MainActivity : Activity() {
         val hero = card(forest, false)
         hero.addView(label("YOUR PLACEMENT RESULT", 10f, gold, true).apply { letterSpacing = .14f })
         gap(hero, 10)
-        hero.addView(label(result?.optString("level") ?: user?.optString("level", "—"), 48f, Color.WHITE, true))
+        hero.addView(label(result?.optString("level") ?: user?.optString("level", "—") ?: "—", 48f, Color.WHITE, true))
         hero.addView(label("Your level is now saved to your Lingorain account.", 13f, Color.rgb(220, 233, 225)))
         if (result != null) hero.addView(label("Score: ${result.optInt("score")} / ${if (goal.isBlank()) 15 else 20}", 12f, gold, true))
         b.addView(hero)
