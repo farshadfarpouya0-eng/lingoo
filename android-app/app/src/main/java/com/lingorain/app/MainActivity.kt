@@ -550,10 +550,85 @@ class MainActivity : Activity() {
         heroRow.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
         profile.addView(heroRow)
         gap(profile, 15)
-        profile.addView(label(t.optString("bio"), 13f, muted))
-        gap(profile, 10)
-        profile.addView(label("Speaks: ${t.optString("speaks")}   ·   ${t.optString("country")}", 11f, teal, true))
+        val tags = t.optString("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }
+        val levels = t.optString("levels").split(",").map { it.trim() }.filter { it.isNotBlank() }
+        val facts = listOf(
+            "Country" to t.optString("country"),
+            "Accent" to t.optString("accent"),
+            "Languages" to t.optString("speaks"),
+            "Teaching levels" to levels.joinToString(", "),
+            "Lessons taught" to t.optInt("lessonsCount").toString(),
+        ).filter { it.second.isNotBlank() && it.second != "0" }
+        if (t.optBoolean("certified")) {
+            gap(profile, 10)
+            profile.addView(pill(if (t.optBoolean("credentialVerified")) "VERIFIED CERTIFIED TEACHER" else "CERTIFIED TEACHER"))
+        }
+        if (t.optString("bio").isNotBlank()) {
+            gap(profile, 15)
+            profile.addView(label("ABOUT THE TEACHER", 10f, teal, true))
+            gap(profile, 6)
+            profile.addView(label(t.optString("bio"), 13f, muted))
+        }
+        if (facts.isNotEmpty()) {
+            gap(profile, 16)
+            profile.addView(label("TEACHER DETAILS", 10f, teal, true))
+            gap(profile, 8)
+            facts.forEach { (title, value) ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
+                row.addView(label(title, 12f, muted, true), LinearLayout.LayoutParams(dp(112), -2))
+                row.addView(label(value, 12f, ink))
+                profile.addView(row)
+                gap(profile, 7)
+            }
+        }
+        if (tags.isNotEmpty()) {
+            gap(profile, 10)
+            profile.addView(label("SPECIALTIES", 10f, teal, true))
+            gap(profile, 7)
+            val tagRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; flexWrapCompat() }
+            tags.forEach { tag ->
+                tagRow.addView(label(tag, 11f, forest, true).apply {
+                    background = rounded(soft, 20)
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(6), dp(6)) })
+            }
+            profile.addView(tagRow)
+        }
+        val introUrl = t.optString("introVideoUrl")
+        val sampleUrl = t.optString("sampleVideoUrl")
+        if (introUrl.isNotBlank() || sampleUrl.isNotBlank()) {
+            gap(profile, 12)
+            profile.addView(label("TEACHER VIDEOS", 10f, teal, true))
+            gap(profile, 7)
+            if (introUrl.isNotBlank()) secondary(profile, "Watch introduction video") {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(introUrl))) }
+            }
+            if (sampleUrl.isNotBlank()) secondary(profile, "Watch sample teaching") {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sampleUrl))) }
+            }
+        }
         b.addView(profile)
+        val reviewRows = teacherData?.optJSONArray("reviews") ?: JSONArray()
+        gap(b, 18)
+        b.addView(label("Student reviews", 20f, forest, true))
+        gap(b, 8)
+        if (reviewRows.length() == 0) {
+            b.addView(card(Color.WHITE).apply { addView(label("No written reviews yet.", 13f, muted)) })
+        } else {
+            for (i in 0 until minOf(reviewRows.length(), 10)) {
+                val review = reviewRows.optJSONObject(i) ?: continue
+                b.addView(card(Color.WHITE).apply {
+                    addView(label(review.optString("name", "Student"), 13f, forest, true))
+                    gap(this, 4)
+                    addView(label("★".repeat(review.optInt("rating").coerceIn(0, 5)), 12f, gold, true))
+                    if (review.optString("comment").isNotBlank()) {
+                        gap(this, 6)
+                        addView(label(review.optString("comment"), 12f, muted))
+                    }
+                })
+                gap(b, 8)
+            }
+        }
         gap(b, 20)
         b.addView(label("Book a lesson", 22f, forest, true))
         gap(b, 7)
