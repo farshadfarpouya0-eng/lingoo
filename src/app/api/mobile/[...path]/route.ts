@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { and, desc, eq, gt, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
-  assessments, lessonPackages, lessons, reviews, teacherBlockedSlots,
+  assessments, lessonPackages, lessons, lessonParticipants, reviews, teacherBlockedSlots,
   teacherProfiles, teacherWeeklySlots, users,
 } from "@/db/schema";
 import { createSession, destroySession, getUser, hashPassword, verifyPassword } from "@/lib/auth";
