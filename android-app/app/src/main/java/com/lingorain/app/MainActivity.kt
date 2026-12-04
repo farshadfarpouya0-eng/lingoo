@@ -43,14 +43,14 @@ import java.security.KeyStore
 
 class MainActivity : Activity() {
     private val apiBase = "https://lingorain.vercel.app"
-    private val forest = Color.rgb(18, 62, 57)
-    private val teal = Color.rgb(27, 112, 98)
-    private val paper = Color.rgb(247, 249, 246)
-    private val soft = Color.rgb(235, 243, 238)
-    private val gold = Color.rgb(224, 195, 137)
-    private val ink = Color.rgb(36, 54, 49)
-    private val muted = Color.rgb(112, 128, 121)
-    private val line = Color.rgb(226, 233, 228)
+    private val forest = Color.rgb(20, 62, 55) // #143E37 — website primary
+    private val teal = Color.rgb(34, 106, 88) // #226A58 — website secondary
+    private val paper = Color.rgb(247, 249, 246) // #F7F9F6 — website background
+    private val soft = Color.rgb(237, 244, 239) // #EDF4EF — website soft surface
+    private val gold = Color.rgb(232, 205, 156) // #E8CD9C — website warm accent
+    private val ink = Color.rgb(20, 62, 55) // website text
+    private val muted = Color.rgb(112, 128, 121) // #708079 — website muted text
+    private val line = Color.rgb(227, 233, 228) // #E3E9E4 — website borders
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var root: LinearLayout
     private var screen = "welcome"
@@ -90,8 +90,8 @@ class MainActivity : Activity() {
             // Activity content full-screen and apply system-bar insets only
             // to our own root container (never to the decor view).
             window.setDecorFitsSystemWindows(false)
-            window.statusBarColor = Color.TRANSPARENT
-            window.navigationBarColor = Color.TRANSPARENT
+            window.statusBarColor = paper
+            window.navigationBarColor = paper
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility =
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
