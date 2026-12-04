@@ -1465,6 +1465,186 @@ class MainActivity : Activity() {
         return bar
     }
 
+    private fun loadMessages(contactId: Int = 0) {
+        api("GET", "messages?with=$contactId", null) { data, status ->
+            if (status == 200 && data != null) {
+                messagesData = data
+                selectedMessageContactId = data.optInt("selectedId")
+                screen = "messages"
+                render()
+            } else {
+                errorText = "Your inbox could not be loaded."
+                screen = "messages"
+                render()
+            }
+        }
+    }
+
+    private fun messagesScreen(b: LinearLayout) {
+        val data = messagesData
+        val contacts = data?.optJSONArray("contacts") ?: JSONArray()
+        val rows = data?.optJSONArray("messages") ?: JSONArray()
+        b.addView(label("Your inbox", 26f, forest, true))
+        gap(b, 5)
+        b.addView(label("Messages with your students and teachers.", 12f, muted))
+        gap(b, 15)
+        if (contacts.length() == 0) {
+            b.addView(card(Color.WHITE).apply {
+                addView(label("Your conversations will appear here.", 15f, forest, true))
+                gap(this, 5)
+                addView(label("Once you have a lesson booking, you can message your learning partner here.", 11f, muted))
+            })
+            return
+        }
+        for (i in 0 until contacts.length()) {
+            val contact = contacts.optJSONObject(i) ?: continue
+            val id = contact.optInt("id")
+            val selected = id == selectedMessageContactId
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(if (selected) soft else Color.WHITE, 14, if (selected) teal else line)
+                setPadding(dp(13), dp(12), dp(13), dp(12))
+                setOnClickListener { loadMessages(id) }
+            }
+            item.addView(label(initials(contact.optString("name")), 12f, forest, true).apply {
+                gravity = Gravity.CENTER
+                background = rounded(Color.WHITE, 30)
+            }, LinearLayout.LayoutParams(dp(38), dp(38)))
+            val detail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+            detail.addView(label(contact.optString("name"), 13f, forest, true))
+            detail.addView(label(contact.optString("role").replaceFirstChar { it.uppercase() }, 9f, muted))
+            item.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
+            item.addView(label(if (selected) "OPEN" else "VIEW", 8f, teal, true))
+            b.addView(item)
+            gap(b, 6)
+        }
+        val active = (0 until contacts.length()).mapNotNull { contacts.optJSONObject(it) }
+            .firstOrNull { it.optInt("id") == selectedMessageContactId }
+        if (active != null) {
+            gap(b, 7)
+            sectionHeading(b, active.optString("name"), "Conversation")
+        }
+        if (rows.length() == 0) {
+            gap(b, 8)
+            b.addView(card(Color.WHITE).apply { addView(label("Start the conversation.", 13f, muted)) })
+        } else {
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val mine = row.optInt("fromId") == (user?.optInt("id") ?: -1)
+                val bubble = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = rounded(if (mine) soft else Color.WHITE, 16, if (mine) null else line)
+                    setPadding(dp(13), dp(11), dp(13), dp(10))
+                }
+                bubble.addView(label(row.optString("body"), 12f, forest))
+                gap(bubble, 4)
+                bubble.addView(label(row.optString("createdAt"), 8f, muted))
+                val align = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = if (mine) Gravity.END else Gravity.START
+                }
+                align.addView(bubble, LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * .72f).toInt(), -2))
+                b.addView(align)
+                gap(b, 7)
+            }
+        }
+        gap(b, 12)
+        val compose = input(b, "Write a message", "Type your message…")
+        primary(b, "Send message") {
+            val message = compose.text.toString().trim()
+            if (message.isBlank() || selectedMessageContactId < 1) {
+                errorText = "Write a message first."
+                render()
+            } else {
+                api("POST", "messages", JSONObject().put("to", selectedMessageContactId).put("body", message)) { _, status ->
+                    if (status in 200..299) loadMessages(selectedMessageContactId)
+                    else { errorText = "Message could not be sent."; render() }
+                }
+            }
+        }
+        gap(b, 10)
+        error(b)
+    }
+
+    private fun loadWallet() {
+        api("GET", "wallet", null) { data, status ->
+            if (status == 200 && data != null) {
+                walletData = data
+                user = data.optJSONObject("user") ?: user
+                screen = "wallet"
+                render()
+            } else {
+                errorText = "Wallet information could not be loaded."
+                screen = "wallet"
+                render()
+            }
+        }
+    }
+
+    private fun updateLesson(lessonId: Int, action: String) {
+        api("POST", "lessons/update", JSONObject().put("id", lessonId).put("action", action)) { data, status ->
+            if (status in 200..299) {
+                Toast.makeText(this, "Lesson updated.", Toast.LENGTH_SHORT).show()
+                api("GET", "dashboard", null) { refreshed, refreshStatus ->
+                    if (refreshStatus == 200 && refreshed != null) {
+                        dashboardData = refreshed
+                        user = refreshed.optJSONObject("user") ?: user
+                    }
+                    screen = "classes"
+                    render()
+                }
+            } else {
+                errorText = if (data?.optString("error") == "not_allowed") "This action is not available for this lesson at the moment." else "Lesson could not be updated."
+                render()
+            }
+        }
+    }
+
+    private fun saveWeeklySchedule(ranges: List<Triple<Int, Int, Int>>) {
+        val array = JSONArray()
+        ranges.forEach { (day, start, end) ->
+            array.put(JSONObject().put("weekday", day).put("startMinute", start).put("endMinute", end))
+        }
+        api("POST", "schedule/weekly", JSONObject().put("slots", array).put("timeZone", TimeZone.getDefault().id)) { _, status ->
+            if (status in 200..299) {
+                scheduleEditorInitialized = false
+                Toast.makeText(this, "Weekly availability saved.", Toast.LENGTH_SHORT).show()
+                loadDashboard()
+                screen = "schedule"
+            } else {
+                errorText = "Weekly schedule could not be saved."
+                render()
+            }
+        }
+    }
+
+    private fun createBlockedTime(startAt: String, endAt: String, reason: String) {
+        api("POST", "schedule/block", JSONObject().put("startAt", startAt).put("endAt", endAt).put("reason", reason)) { data, status ->
+            if (status in 200..299) {
+                Toast.makeText(this, "Unavailable time added.", Toast.LENGTH_SHORT).show()
+                loadDashboard()
+                screen = "schedule"
+            } else {
+                errorText = if (data?.optString("error") == "clash") "This time overlaps an existing lesson." else "Unavailable time could not be saved."
+                render()
+            }
+        }
+    }
+
+    private fun unblockTime(id: Int) {
+        api("POST", "schedule/unblock", JSONObject().put("id", id)) { _, status ->
+            if (status in 200..299) {
+                Toast.makeText(this, "Unavailable time removed.", Toast.LENGTH_SHORT).show()
+                loadDashboard()
+                screen = "schedule"
+            } else {
+                errorText = "Unavailable time could not be removed."
+                render()
+            }
+        }
+    }
+
     private fun logout() {
         api("POST", "auth/logout", JSONObject()) { _, _ ->
             clearSession(); user = null; dashboardData = null; profileLoaded = false; screen = "welcome"; render()
