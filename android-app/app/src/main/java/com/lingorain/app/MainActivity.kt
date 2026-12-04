@@ -403,6 +403,116 @@ class MainActivity : Activity() {
         scroll.post { scroll.animate().alpha(1f).translationY(0f).setDuration(190).start() }
     }
 
+    private fun renderClassroom() {
+        root.removeAllViews()
+        root.setBackgroundColor(Color.rgb(8, 29, 34))
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setBackgroundColor(forest)
+        }
+        top.addView(label("‹", 29f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(Color.argb(35, 255, 255, 255), 13)
+            setPadding(dp(13), 0, dp(13), 0)
+            setOnClickListener { closeClassroom() }
+        }, LinearLayout.LayoutParams(dp(44), dp(42)))
+        val title = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+        title.addView(label("LINGORAIN LIVE", 9f, gold, true).apply { letterSpacing = .16f })
+        title.addView(label("Lesson #" + classroomLessonId, 15f, Color.WHITE, true))
+        top.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(label("SECURE", 8f, Color.WHITE, true).apply {
+            background = rounded(Color.argb(38, 255, 255, 255), 20)
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+        })
+        root.addView(top, LinearLayout.LayoutParams(-1, -2))
+        val web = WebView(this)
+        classroomWebView = web
+        web.setBackgroundColor(Color.rgb(8, 29, 34))
+        web.overScrollMode = View.OVER_SCROLL_NEVER
+        web.isVerticalScrollBarEnabled = false
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.mediaPlaybackRequiresUserGesture = false
+        web.settings.allowFileAccess = false
+        web.settings.allowContentAccess = true
+        web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        val cookies = CookieManager.getInstance()
+        cookies.setAcceptCookie(true)
+        cookies.setAcceptThirdPartyCookies(web, true)
+        sessionToken()?.let { cookies.setCookie(apiBase, "sid=" + it + "; Path=/; Secure; SameSite=Lax"); cookies.flush() }
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                val target = request.url
+                if (target.host == Uri.parse(apiBase).host || !request.isForMainFrame) return false
+                if (target.scheme == "https") runCatching { startActivity(Intent(Intent.ACTION_VIEW, target)) }
+                return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                runOnUiThread {
+                    val resources = request.resources.filter {
+                        it == PermissionRequest.RESOURCE_AUDIO_CAPTURE || it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+                    }.toTypedArray()
+                    if (resources.isEmpty()) { request.deny(); return@runOnUiThread }
+                    val required = mutableListOf<String>()
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in resources &&
+                        checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) required.add(Manifest.permission.CAMERA)
+                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in resources &&
+                        checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) required.add(Manifest.permission.RECORD_AUDIO)
+                    if (required.isEmpty()) request.grant(resources) else {
+                        pendingRoomPermission = request
+                        requestPermissions(required.toTypedArray(), 4410)
+                    }
+                }
+            }
+            override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                if (pendingRoomPermission == request) pendingRoomPermission = null
+            }
+        }
+        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        web.loadUrl(apiBase + "/classroom/" + classroomLessonId + "?join=1")
+    }
+
+    private fun openClassroom(lessonId: Int) {
+        classroomLessonId = lessonId
+        screen = "classroom"
+        render()
+    }
+
+    private fun closeClassroom() {
+        pendingRoomPermission?.deny()
+        pendingRoomPermission = null
+        classroomWebView?.apply {
+            stopLoading()
+            loadUrl("about:blank")
+            clearHistory()
+            removeAllViews()
+            destroy()
+        }
+        classroomWebView = null
+        screen = "classes"
+        render()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4410) {
+            val request = pendingRoomPermission
+            pendingRoomPermission = null
+            if (request != null) {
+                if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+                    val resources = request.resources.filter {
+                        it == PermissionRequest.RESOURCE_AUDIO_CAPTURE || it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+                    }.toTypedArray()
+                    request.grant(resources)
+                } else request.deny()
+            }
+        }
+    }
+
     private fun header(): View {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1461,7 +1571,7 @@ class MainActivity : Activity() {
             if (item.optString("status") == "confirmed") {
                 gap(lessonCard, 6)
                 secondary(lessonCard, "Open classroom") {
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$apiBase/classroom/$lessonId"))) }
+                    openClassroom(lessonId)
                 }
             }
             b.addView(lessonCard)
@@ -2255,6 +2365,7 @@ class MainActivity : Activity() {
             "teacher" -> screen = "teachers"
             "packages", "wallet", "messages", "schedule", "classes", "learn", "profile" -> screen = "dashboard"
             "payment_web" -> screen = "wallet"
+            "classroom" -> { closeClassroom(); return }
             else -> screen = "welcome"
         }
         render()
