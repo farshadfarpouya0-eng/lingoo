@@ -556,8 +556,22 @@ class MainActivity : Activity() {
         })
         b.addView(brand)
 
-        // Fully native hero artwork: no remote image request and no first-load delay.
+        // Local gradient is immediate; the official Lingorain learning photo fades in from a background task.
         val hero = FrameLayout(this).apply { background = gradient(forest, Color.rgb(38, 116, 91), 30); clipToOutline = true; elevation = dp(3).toFloat() }
+        val heroPhoto = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = .78f
+            tag = apiBase + "/images/hero-online-640.webp"
+        }
+        hero.addView(heroPhoto, FrameLayout.LayoutParams(-1, -1))
+        loadHeroPhoto(heroPhoto, heroPhoto.tag as String)
+        val shade = View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.argb(230, 20, 62, 55), Color.argb(125, 20, 62, 55), Color.argb(45, 20, 62, 55))
+            ).apply { cornerRadius = dp(30).toFloat() }
+        }
+        hero.addView(shade, FrameLayout.LayoutParams(-1, -1))
         hero.addView(View(this).apply { background = circle(Color.argb(34, 222, 243, 224)) },
             FrameLayout.LayoutParams(dp(220), dp(220), Gravity.TOP or Gravity.END).apply { rightMargin = -dp(76); topMargin = -dp(72) })
         hero.addView(View(this).apply { background = circle(Color.argb(24, 246, 209, 157)) },
@@ -2235,6 +2249,38 @@ class MainActivity : Activity() {
         this.text = text; textSize = size; setTextColor(color)
         typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
         includeFontPadding = false; setLineSpacing(dp(3).toFloat(), 1.08f)
+    }
+
+    private fun loadHeroPhoto(target: ImageView, url: String) {
+        val key = "hero:" + url
+        val cached = avatarCache.get(key)
+        if (cached != null) {
+            target.setImageBitmap(cached)
+            return
+        }
+        avatarIo.execute {
+            val bitmap = try {
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 3500
+                    readTimeout = 5000
+                    instanceFollowRedirects = true
+                    useCaches = true
+                }
+                val decoded = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                connection.disconnect()
+                decoded
+            } catch (_: Exception) { null }
+            if (bitmap != null) {
+                avatarCache.put(key, bitmap)
+                runOnUiThread {
+                    if (target.tag == url) {
+                        target.alpha = 0f
+                        target.setImageBitmap(bitmap)
+                        target.animate().alpha(.78f).setDuration(320).start()
+                    }
+                }
+            }
+        }
     }
 
     private fun avatarView(name: String, rawUrl: String, sizeDp: Int): View {
