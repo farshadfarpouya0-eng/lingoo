@@ -2,6 +2,11 @@ package com.lingorain.app
 
 import android.app.Activity
 import android.content.Context
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
+import android.webkit.CookieManager
+import android.content.pm.PackageManager
+import android.Manifest
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -97,6 +102,9 @@ class MainActivity : Activity() {
     private var teacherDocumentType = "identity"
     private var pendingUploadPurpose = ""
     private var pendingUploadKind = ""
+    private var classroomLessonId = 0
+    private var classroomWebView: WebView? = null
+    private var pendingRoomPermission: PermissionRequest? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -347,6 +355,8 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        if (screen == "classroom") { renderClassroom(); return }
+        classroomWebView = null
         root.removeAllViews()
         root.setBackgroundColor(paper)
         if (screen != "welcome" && screen != "auth") root.addView(header())
