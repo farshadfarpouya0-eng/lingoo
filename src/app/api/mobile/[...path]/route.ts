@@ -223,6 +223,10 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
       .orderBy(desc(messages.createdAt)).limit(300);
     const contactsSet = new Set<number>();
     for (const row of rows) contactsSet.add(row.fromId === current.id ? row.toId : row.fromId);
+    const lessonContacts = current.role === "teacher"
+      ? await db.select({ id: lessons.studentId }).from(lessons).where(eq(lessons.teacherId, current.id)).orderBy(desc(lessons.startAt)).limit(60)
+      : await db.select({ id: lessons.teacherId }).from(lessons).where(eq(lessons.studentId, current.id)).orderBy(desc(lessons.startAt)).limit(60);
+    lessonContacts.forEach(row => contactsSet.add(row.id));
     const contacts = contactsSet.size ? await db.select({
       id: users.id, name: users.name, avatar: users.avatar, role: users.role,
     }).from(users).where(inArray(users.id, [...contactsSet])) : [];
