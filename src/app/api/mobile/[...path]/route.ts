@@ -4,7 +4,7 @@ import { and, desc, eq, gt, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   assessments, lessonPackages, lessons, lessonParticipants, reviews, teacherBlockedSlots,
-  teacherProfiles, teacherWeeklySlots, users,
+  teacherProfiles, teacherWeeklySlots, users, messages, transactions, payouts,
 } from "@/db/schema";
 import { createSession, destroySession, getUser, hashPassword, verifyPassword } from "@/lib/auth";
 import { hit, clientIp } from "@/lib/ratelimit";
@@ -21,10 +21,11 @@ import { publicSlotInstants } from "@/lib/student-schedule";
 import { getPricingConfig } from "@/lib/pricing-config";
 import { PACKAGE_PLANS, quotePackage } from "@/lib/package-pricing";
 import { purchaseLessonPackage } from "@/lib/package-service";
-import { reserveLesson } from "@/lib/lesson-service";
+import { reserveLesson, changeLessonStatus } from "@/lib/lesson-service";
 import { getIntegrationConfig } from "@/lib/integration-config";
 import { demoPaymentsEnabled } from "@/lib/runtime-policy";
-import { ledger } from "@/lib/money";
+import { ledger, MIN_PAYOUT } from "@/lib/money";
+import { encryptPayoutAccount, isEncryptedPayoutAccount } from "@/lib/payout-crypto";
 import { isAccountSuspended } from "@/lib/account-status";
 
 export const dynamic = "force-dynamic";
@@ -212,6 +213,46 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
     ]);
     return json({ user: safeUser(user), packages: packageRows, lessons: lessonRows, assessment: latest });
   }
+  if (key === "messages") {
+    const current = await getUser();
+    if (!current || !["student", "teacher"].includes(current.role)) return json({ error: "unauthorized" }, 401);
+    const rows = await db.select({
+      id: messages.id, fromId: messages.fromId, toId: messages.toId,
+      body: messages.body, createdAt: messages.createdAt,
+    }).from(messages).where(or(eq(messages.fromId, current.id), eq(messages.toId, current.id)))
+      .orderBy(desc(messages.createdAt)).limit(300);
+    const contactsSet = new Set<number>();
+    for (const row of rows) contactsSet.add(row.fromId === current.id ? row.toId : row.fromId);
+    const contacts = contactsSet.size ? await db.select({
+      id: users.id, name: users.name, avatar: users.avatar, role: users.role,
+    }).from(users).where(inArray(users.id, [...contactsSet])) : [];
+    const selected = Number(_req.nextUrl.searchParams.get("with") || 0);
+    const selectedId = contacts.some(c => c.id === selected) ? selected : (contacts[0]?.id || 0);
+    const thread = selectedId ? rows.filter(row =>
+      (row.fromId === current.id && row.toId === selectedId) ||
+      (row.fromId === selectedId && row.toId === current.id)
+    ).reverse() : [];
+    return json({ contacts, messages: thread, selectedId });
+  }
+  if (key === "wallet") {
+    const current = await getUser();
+    if (!current || !["student", "teacher"].includes(current.role)) return json({ error: "unauthorized" }, 401);
+    const [txRows, payoutsRows, earnedRows] = await Promise.all([
+      db.select({
+        id: transactions.id, type: transactions.type, amount: transactions.amount,
+        note: transactions.note, createdAt: transactions.createdAt,
+      }).from(transactions).where(eq(transactions.userId, current.id))
+        .orderBy(desc(transactions.createdAt), desc(transactions.id)).limit(50),
+      current.role === "teacher" ? db.select({
+        id: payouts.id, amount: payouts.amount, method: payouts.method, status: payouts.status,
+        providerReference: payouts.providerReference, reviewedAt: payouts.reviewedAt, createdAt: payouts.createdAt,
+      }).from(payouts).where(eq(payouts.teacherId, current.id)).orderBy(desc(payouts.createdAt)).limit(20) : Promise.resolve([]),
+      current.role === "teacher" ? db.select({
+        total: sql<number>`coalesce(sum(${transactions.amount}),0)::int`,
+      }).from(transactions).where(and(eq(transactions.userId, current.id), eq(transactions.type, "earning"))) : Promise.resolve([{ total: 0 }]),
+    ]);
+    return json({ user: safeUser(current), transactions: txRows, payouts: payoutsRows, earned: Number(earnedRows[0]?.total || 0) });
+  }
   return json({ error: "not_found" }, 404);
 }
 
@@ -241,6 +282,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     const email = String(body.email || "").trim().toLowerCase().slice(0, 254);
     const password = String(body.password || "").slice(0, 200);
     const nativeLang = ["en", "ja", "zh"].includes(String(body.nativeLang)) ? String(body.nativeLang) : "en";
+    const role = body.role === "teacher" ? "teacher" : "student";
     if (!emailPattern.test(email) || name.length < 2 || password.length < 12) return json({ error: "fill" }, 400);
     if (!await hit(`reg:email:${email}`, 5, 3600_000)) return json({ error: "rate" }, 429);
     const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
@@ -251,11 +293,14 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     let account;
     try {
       [account] = await db.insert(users).values({
-        email, name, passwordHash: hashPassword(password), role: "student", nativeLang,
+        email, name, passwordHash: hashPassword(password), role, nativeLang,
         emailVerified: !requireEmailVerification, timeZone,
         referralCode: randomBytes(6).toString("hex").toUpperCase(),
         avatar: `https://api.dicebear.com/9.x/notionists/svg?seed=${encodeURIComponent(name)}`,
       }).returning();
+      if (role === "teacher") {
+        await db.insert(teacherProfiles).values({ userId: account.id, headline: "New English tutor", timeZone, active: false });
+      }
     } catch { return json({ error: "exists" }, 409); }
     if (requireEmailVerification) {
       try { await sendVerificationForNewUser(account.id); }
@@ -418,5 +463,135 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     }
   }
 
+  if (key === "messages") {
+    const current = await getUser();
+    if (!current || !["student", "teacher"].includes(current.role)) return json({ error: "unauthorized" }, 401);
+    const to = Number(body.to);
+    const messageBody = String(body.body || "").trim();
+    if (!Number.isSafeInteger(to) || to < 1 || to === current.id || messageBody.length < 1 || messageBody.length > 2000) {
+      return json({ error: "message" }, 400);
+    }
+    if (!await hit(`msg:${current.id}`, 40, 60_000)) return json({ error: "rate" }, 429);
+    const [recipient] = await db.select({ id: users.id }).from(users).where(eq(users.id, to)).limit(1);
+    if (!recipient) return json({ error: "recipient" }, 404);
+    const [created] = await db.insert(messages).values({ fromId: current.id, toId: to, body: messageBody })
+      .returning({ id: messages.id, fromId: messages.fromId, toId: messages.toId, body: messages.body, createdAt: messages.createdAt });
+    return json({ message: created }, 201);
+  }
+  if (key === "lessons/update") {
+    const current = await getUser();
+    if (!current || !["student", "teacher"].includes(current.role)) return json({ error: "unauthorized" }, 401);
+    const id = Number(body.id);
+    const action = String(body.action || "");
+    const notes = String(body.notes || "").slice(0, 1000);
+    if (!Number.isSafeInteger(id) || id < 1 || !["confirm", "cancel", "complete"].includes(action)) return json({ error: "input" }, 400);
+    try {
+      const changed = await changeLessonStatus(current.id, id, action, notes);
+      if (!changed) return json({ error: "not_allowed" }, 409);
+      return json({ ok: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "generic";
+      return json({ error: ["forbidden", "unauthorized"].includes(message) ? "forbidden" : "generic" }, message === "forbidden" ? 403 : 400);
+    }
+  }
+  if (key === "schedule/weekly") {
+    const current = await getUser();
+    if (!current || current.role !== "teacher") return json({ error: "teacher_only" }, 403);
+    if (!await hit(`timetable:${current.id}`, 30, 3_600_000)) return json({ error: "rate" }, 429);
+    if (!Array.isArray(body.slots) || body.slots.length > 56) return json({ error: "slots" }, 400);
+    const slots = body.slots.map((item: unknown) => {
+      const row = item && typeof item === "object" ? item as Record<string, unknown> : {};
+      return { weekday: Number(row.weekday), startMinute: Number(row.startMinute), endMinute: Number(row.endMinute) };
+    });
+    if (slots.some((slot: {weekday:number;startMinute:number;endMinute:number}) =>
+      !Number.isInteger(slot.weekday) || slot.weekday < 0 || slot.weekday > 6 ||
+      !Number.isInteger(slot.startMinute) || !Number.isInteger(slot.endMinute) ||
+      slot.startMinute < 0 || slot.endMinute > 1440 || slot.endMinute <= slot.startMinute ||
+      slot.startMinute % 30 !== 0 || slot.endMinute % 30 !== 0
+    )) return json({ error: "slots" }, 400);
+    const seen = new Set<string>();
+    for (const slot of slots) {
+      const key = `${slot.weekday}:${slot.startMinute}`;
+      if (seen.has(key)) return json({ error: "slots" }, 400);
+      seen.add(key);
+    }
+    const requestedZone = String(body.timeZone || "");
+    const timeZone = isValidTimeZone(requestedZone) ? requestedZone : (current.timeZone || "UTC");
+    await db.transaction(async tx => {
+      await tx.delete(teacherWeeklySlots).where(eq(teacherWeeklySlots.teacherId, current.id));
+      if (slots.length) await tx.insert(teacherWeeklySlots).values(slots.map((slot: {weekday:number;startMinute:number;endMinute:number}) => ({ teacherId: current.id, ...slot })));
+      const days = [...new Set(slots.map((slot: {weekday:number}) => slot.weekday))].sort((a: number,b: number) => a-b);
+      const starts = slots.map((slot: {startMinute:number}) => slot.startMinute);
+      const ends = slots.map((slot: {endMinute:number}) => slot.endMinute);
+      await tx.update(teacherProfiles).set({
+        timeZone, workDays: days.join(","),
+        startHour: starts.length ? Math.floor(Math.min(...starts) / 60) : 9,
+        endHour: ends.length ? Math.ceil(Math.max(...ends) / 60) : 18,
+      }).where(eq(teacherProfiles.userId, current.id));
+      await tx.update(users).set({ timeZone }).where(eq(users.id, current.id));
+    });
+    return json({ ok: true, weeklySlots: slots, timeZone });
+  }
+  if (key === "schedule/block") {
+    const current = await getUser();
+    if (!current || current.role !== "teacher") return json({ error: "teacher_only" }, 403);
+    if (!await hit(`block:${current.id}`, 30, 3_600_000)) return json({ error: "rate" }, 429);
+    const startAt = new Date(String(body.startAt || ""));
+    const endAt = new Date(String(body.endAt || ""));
+    const reason = String(body.reason || "Unavailable").trim().slice(0, 120);
+    if (!Number.isFinite(startAt.getTime()) || !Number.isFinite(endAt.getTime()) ||
+      endAt.getTime() <= startAt.getTime() || endAt.getTime() - startAt.getTime() > 24 * 3_600_000 ||
+      startAt.getTime() < Date.now() - 3_600_000) return json({ error: "slot" }, 400);
+    const [clash] = await db.select({ id: lessons.id }).from(lessons).where(and(
+      eq(lessons.teacherId, current.id), ne(lessons.status, "cancelled"),
+      sql`${lessons.startAt} < ${endAt}`,
+      sql`${lessons.startAt} + ${lessons.duration} * interval '1 minute' > ${startAt}`,
+    )).limit(1);
+    if (clash) return json({ error: "clash" }, 409);
+    const [created] = await db.insert(teacherBlockedSlots).values({
+      teacherId: current.id, startAt, endAt, reason,
+    }).returning({ id: teacherBlockedSlots.id, startAt: teacherBlockedSlots.startAt, endAt: teacherBlockedSlots.endAt, reason: teacherBlockedSlots.reason });
+    return json({ ok: true, blockedSlot: created }, 201);
+  }
+  if (key === "schedule/unblock") {
+    const current = await getUser();
+    if (!current || current.role !== "teacher") return json({ error: "teacher_only" }, 403);
+    const id = Number(body.id);
+    if (!Number.isSafeInteger(id) || id < 1) return json({ error: "input" }, 400);
+    await db.delete(teacherBlockedSlots).where(and(eq(teacherBlockedSlots.id, id), eq(teacherBlockedSlots.teacherId, current.id)));
+    return json({ ok: true });
+  }
+  if (key === "wallet/payout") {
+    const current = await getUser();
+    if (!current || current.role !== "teacher") return json({ error: "teacher_only" }, 403);
+    const amount = Number(body.amount);
+    const method = String(body.method || "");
+    const accountInput = String(body.account || "").trim();
+    if (!Number.isSafeInteger(amount) || amount < MIN_PAYOUT ||
+      !["Bank", "PayPal", "Alipay", "Wise", "PayPay"].includes(method) ||
+      (accountInput.length > 0 && accountInput.length < 4) || accountInput.length > 200) return json({ error: "payout" }, 400);
+    if (!await hit(`payout:${current.id}`, 5, 3_600_000)) return json({ error: "rate" }, 429);
+    try {
+      const outcome = await db.transaction(async tx => {
+        const [profile] = await tx.select({ payoutAccount: teacherProfiles.payoutAccount })
+          .from(teacherProfiles).where(eq(teacherProfiles.userId, current.id)).for("update");
+        let account = accountInput ? encryptPayoutAccount(accountInput) : (profile?.payoutAccount || "");
+        if (account && !isEncryptedPayoutAccount(account)) account = encryptPayoutAccount(account);
+        if (!account) throw new Error("payout_account_required");
+        const [debited] = await tx.update(users).set({ balance: sql`${users.balance} - ${amount}` })
+          .where(and(eq(users.id, current.id), sql`${users.balance} >= ${amount}`)).returning({ balance: users.balance });
+        if (!debited) throw new Error("balance");
+        const [payout] = await tx.insert(payouts).values({ teacherId: current.id, amount, method, account })
+          .returning({ id: payouts.id, amount: payouts.amount, method: payouts.method, status: payouts.status, createdAt: payouts.createdAt });
+        await ledger(tx, current.id, "payout", -amount, `${method} withdrawal`);
+        await tx.update(teacherProfiles).set({ payoutMethod: method, payoutAccount: account }).where(eq(teacherProfiles.userId, current.id));
+        return { payout, balance: debited.balance };
+      });
+      return json({ ok: true, ...outcome }, 201);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "generic";
+      return json({ error: message === "balance" ? "balance" : message.includes("PAYOUT_ENCRYPTION_KEY") ? "payout_config" : "payout" }, message === "balance" ? 402 : 400);
+    }
+  }
   return json({ error: "not_found" }, 404);
 }
