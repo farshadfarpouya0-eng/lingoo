@@ -27,7 +27,7 @@ jobs:
 
       - name: Smoke-test the isolated preview API and database
         env:
-          MOBILE_API_BASE: https://lingorain-git-prototype-lingorain-99a494-farshadfarpouya0-4782.vercel.app
+          MOBILE_API_BASE: https://lingorain.vercel.app
         run: |
           set -euo pipefail
           code=0
