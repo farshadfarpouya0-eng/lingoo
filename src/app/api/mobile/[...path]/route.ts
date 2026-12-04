@@ -27,6 +27,7 @@ import { demoPaymentsEnabled } from "@/lib/runtime-policy";
 import { ledger, MIN_PAYOUT } from "@/lib/money";
 import { encryptPayoutAccount, isEncryptedPayoutAccount } from "@/lib/payout-crypto";
 import { isAccountSuspended } from "@/lib/account-status";
+import { normalizeWeeklySlots } from "@/lib/timetable";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -502,23 +503,9 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     const current = await getUser();
     if (!current || current.role !== "teacher") return json({ error: "teacher_only" }, 403);
     if (!await hit(`timetable:${current.id}`, 30, 3_600_000)) return json({ error: "rate" }, 429);
-    if (!Array.isArray(body.slots) || body.slots.length > 56) return json({ error: "slots" }, 400);
-    const slots = body.slots.map((item: unknown) => {
-      const row = item && typeof item === "object" ? item as Record<string, unknown> : {};
-      return { weekday: Number(row.weekday), startMinute: Number(row.startMinute), endMinute: Number(row.endMinute) };
-    });
-    if (slots.some((slot: {weekday:number;startMinute:number;endMinute:number}) =>
-      !Number.isInteger(slot.weekday) || slot.weekday < 0 || slot.weekday > 6 ||
-      !Number.isInteger(slot.startMinute) || !Number.isInteger(slot.endMinute) ||
-      slot.startMinute < 0 || slot.endMinute > 1440 || slot.endMinute <= slot.startMinute ||
-      slot.startMinute % 30 !== 0 || slot.endMinute % 30 !== 0
-    )) return json({ error: "slots" }, 400);
-    const seen = new Set<string>();
-    for (const slot of slots) {
-      const key = `${slot.weekday}:${slot.startMinute}`;
-      if (seen.has(key)) return json({ error: "slots" }, 400);
-      seen.add(key);
-    }
+    let slots;
+    try { slots = normalizeWeeklySlots(body.slots); }
+    catch { return json({ error: "slots" }, 400); }
     const requestedZone = String(body.timeZone || "");
     const timeZone = isValidTimeZone(requestedZone) ? requestedZone : (current.timeZone || "UTC");
     await db.transaction(async tx => {
