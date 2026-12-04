@@ -23,6 +23,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -91,6 +92,9 @@ class MainActivity : Activity() {
     private val scheduleRanges = mutableListOf<Triple<Int, Int, Int>>()
     private val selectedScheduleDays = mutableSetOf<Int>()
     private var scheduleEditorInitialized = false
+    private var teacherDocumentType = "identity"
+    private var pendingUploadPurpose = ""
+    private var pendingUploadKind = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,6 +135,133 @@ class MainActivity : Activity() {
         api("GET", "me", null) { data, status ->
             user = data?.optJSONObject("user")
             if (user != null) { screen = "dashboard"; loadDashboard() } else render()
+        }
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 4401 && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) uploadPrivateFile(uri, pendingUploadPurpose, pendingUploadKind)
+        }
+    }
+
+    private fun choosePrivateUpload(purpose: String, kind: String = "") {
+        pendingUploadPurpose = purpose
+        pendingUploadKind = kind
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = when (purpose) {
+                "avatar" -> "image/*"
+                "video" -> "video/*"
+                else -> "*/*"
+            }
+            if (purpose == "document") {
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp"))
+            } else if (purpose == "video") {
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/mp4", "video/webm"))
+            }
+        }
+        try { startActivityForResult(intent, 4401) }
+        catch (_: Exception) { errorText = "No file picker is available on this device."; render() }
+    }
+
+    private fun directJson(url: String, payload: JSONObject): Pair<JSONObject, Int> {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15000
+            readTimeout = 20000
+            doOutput = true
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            sessionToken()?.let { setRequestProperty("Cookie", "sid=$it") }
+        }
+        connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+        val status = connection.responseCode
+        val input = if (status in 200..399) connection.inputStream else connection.errorStream
+        val text = input?.bufferedReader()?.use { it.readText() }.orEmpty()
+        connection.disconnect()
+        return (if (text.isNotBlank()) JSONObject(text) else JSONObject()) to status
+    }
+
+    private fun uploadPrivateFile(uri: Uri, purpose: String, kind: String) {
+        if (busy) return
+        busy = true
+        errorText = ""
+        render()
+        io.execute {
+            var failure = "The file could not be uploaded."
+            try {
+                var fileName = "upload"
+                var declaredSize = -1L
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (nameIndex >= 0) fileName = cursor.getString(nameIndex) ?: fileName
+                        if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) declaredSize = cursor.getLong(sizeIndex)
+                    }
+                }
+                if (declaredSize < 1) contentResolver.openFileDescriptor(uri, "r")?.use { declaredSize = it.statSize }
+                if (declaredSize < 1 || declaredSize > 25L * 1024 * 1024) throw IllegalArgumentException("Choose a file smaller than 25 MB.")
+                if (purpose == "avatar" && declaredSize > 5L * 1024 * 1024) throw IllegalArgumentException("Profile pictures must be smaller than 5 MB.")
+                val mime = contentResolver.getType(uri) ?: when {
+                    fileName.endsWith(".pdf", true) -> "application/pdf"
+                    fileName.endsWith(".jpg", true) || fileName.endsWith(".jpeg", true) -> "image/jpeg"
+                    fileName.endsWith(".png", true) -> "image/png"
+                    fileName.endsWith(".webp", true) -> "image/webp"
+                    fileName.endsWith(".mp4", true) -> "video/mp4"
+                    fileName.endsWith(".webm", true) -> "video/webm"
+                    else -> throw IllegalArgumentException("Unsupported file type.")
+                }
+                val preparation = JSONObject()
+                    .put("purpose", purpose)
+                    .put("fileName", fileName)
+                    .put("mimeType", mime)
+                    .put("size", declaredSize)
+                if (purpose == "video") preparation.put("videoKind", kind)
+                val (ticket, ticketStatus) = directJson("$apiBase/api/private-files/upload/prepare", preparation)
+                if (ticketStatus !in 200..299) throw IllegalStateException(ticket.optString("error").ifBlank { "Upload permission could not be prepared." })
+                val signedUrl = ticket.optString("signedUrl")
+                val reference = ticket.optString("reference")
+                val contentType = ticket.optString("contentType", mime)
+                if (signedUrl.isBlank() || reference.isBlank()) throw IllegalStateException("The secure upload ticket is incomplete.")
+                val upload = (URL(signedUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "PUT"
+                    connectTimeout = 20000
+                    readTimeout = 60000
+                    doOutput = true
+                    setFixedLengthStreamingMode(declaredSize)
+                    setRequestProperty("Content-Type", contentType)
+                    setRequestProperty("x-upsert", "false")
+                }
+                contentResolver.openInputStream(uri)?.use { source ->
+                    upload.outputStream.use { target -> source.copyTo(target, 64 * 1024) }
+                } ?: throw IllegalStateException("The selected file could not be read.")
+                val uploadStatus = upload.responseCode
+                upload.disconnect()
+                if (uploadStatus !in 200..299) throw IllegalStateException("Private storage rejected the file upload.")
+                val endpoint = when (purpose) {
+                    "avatar" -> "profile/avatar"
+                    "document" -> "profile/document"
+                    "video" -> "profile/video"
+                    else -> throw IllegalArgumentException("Unsupported upload purpose.")
+                }
+                val payload = JSONObject().put("fileRef", reference)
+                if (purpose == "document") payload.put("documentType", kind)
+                if (purpose == "video") payload.put("kind", kind)
+                val (saved, saveStatus) = directJson("$apiBase/api/mobile/$endpoint", payload)
+                if (saveStatus !in 200..299) throw IllegalStateException(saved.optString("error").ifBlank { "The uploaded file could not be attached to your profile." })
+                runOnUiThread {
+                    busy = false
+                    Toast.makeText(this, "File uploaded and saved securely.", Toast.LENGTH_LONG).show()
+                    loadDashboard("profile")
+                }
+            } catch (error: Exception) {
+                failure = error.message?.takeIf { it.isNotBlank() } ?: failure
+                runOnUiThread { busy = false; errorText = failure; render() }
+            }
         }
     }
 
