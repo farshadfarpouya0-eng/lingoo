@@ -902,10 +902,19 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun loadDashboard() {
+    private fun loadDashboard(targetScreen: String = "dashboard") {
         api("GET", "dashboard", null) { data, status ->
-            if (status == 200 && data != null) { dashboardData = data; user = data.optJSONObject("user") ?: user; screen = "dashboard"; render() }
-            else { screen = "dashboard"; render() }
+            if (status == 200 && data != null) {
+                dashboardData = data
+                user = data.optJSONObject("user") ?: user
+                screen = targetScreen
+                errorText = ""
+                render()
+            } else {
+                errorText = "Your dashboard could not be loaded."
+                screen = targetScreen
+                render()
+            }
         }
     }
 
@@ -1276,11 +1285,30 @@ class MainActivity : Activity() {
             text.addView(label(who.ifBlank { if (teacherMode) "Student" else "Teacher" }, 14f, forest, true))
             text.addView(label(formatSlot(item.optString("startAt")), 10f, muted))
             top.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
-            top.addView(pill("$${item.optInt("duration")} MIN"))
+            top.addView(pill(item.optInt("duration").toString() + " MIN"))
             lessonCard.addView(top)
             gap(lessonCard, 10)
-            lessonCard.addView(label("$${item.optString("status").uppercase(Locale.US)}  ·  $${item.optString("classType").replace("_", " ")}", 9f, teal, true))
+            lessonCard.addView(label(item.optString("status").uppercase(Locale.US) + "  ·  " + item.optString("classType").replace("_", " "), 9f, teal, true))
             if (item.optString("topic").isNotBlank()) { gap(lessonCard, 5); lessonCard.addView(label(item.optString("topic"), 11f, muted)) }
+            val lessonId = item.optInt("id")
+            gap(lessonCard, 10)
+            if (teacherMode && item.optString("status") == "pending") {
+                primary(lessonCard, "Confirm lesson") { updateLesson(lessonId, "confirm") }
+                gap(lessonCard, 6)
+                secondary(lessonCard, "Cancel lesson") { updateLesson(lessonId, "cancel") }
+            } else if (teacherMode && item.optString("status") == "confirmed") {
+                secondary(lessonCard, "Complete lesson") { updateLesson(lessonId, "complete") }
+                gap(lessonCard, 6)
+                secondary(lessonCard, "Cancel lesson") { updateLesson(lessonId, "cancel") }
+            } else if (!teacherMode) {
+                secondary(lessonCard, "Cancel booking") { updateLesson(lessonId, "cancel") }
+            }
+            if (item.optString("status") == "confirmed") {
+                gap(lessonCard, 6)
+                secondary(lessonCard, "Open classroom") {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$apiBase/classroom/$lessonId"))) }
+                }
+            }
             b.addView(lessonCard)
         }
         if (completed.isNotEmpty()) {
@@ -1290,13 +1318,13 @@ class MainActivity : Activity() {
                 gap(b, 7)
                 b.addView(card(Color.WHITE).apply {
                     addView(label(if (teacherMode) item.optString("studentName") else item.optString("teacherName"), 13f, forest, true))
-                    addView(label(formatSlot(item.optString("startAt")) + "  ·  $${item.optInt("duration")} min", 10f, muted))
+                    addView(label(formatSlot(item.optString("startAt")) + "  ·  " + item.optInt("duration") + " min", 10f, muted))
                     addView(pill("COMPLETED"))
                 })
             }
         }
         gap(b, 14)
-        secondary(b, "Refresh classes") { loadDashboard() }
+        secondary(b, "Refresh classes") { loadDashboard("classes") }
     }
 
     private fun learnScreen(b: LinearLayout) {
