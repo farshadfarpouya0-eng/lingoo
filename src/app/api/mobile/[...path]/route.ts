@@ -483,8 +483,13 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       return json({ error: "message" }, 400);
     }
     if (!await hit(`msg:${current.id}`, 40, 60_000)) return json({ error: "rate" }, 429);
-    const [recipient] = await db.select({ id: users.id }).from(users).where(eq(users.id, to)).limit(1);
-    if (!recipient) return json({ error: "recipient" }, 404);
+    const [recipient] = await db.select({ id: users.id, role: users.role }).from(users).where(eq(users.id, to)).limit(1);
+    if (!recipient || !["student", "teacher"].includes(recipient.role)) return json({ error: "recipient" }, 404);
+    const [lessonConnection] = await db.select({ id: lessons.id }).from(lessons).where(or(
+      and(eq(lessons.studentId, current.id), eq(lessons.teacherId, to)),
+      and(eq(lessons.studentId, to), eq(lessons.teacherId, current.id)),
+    )).limit(1);
+    if (!lessonConnection) return json({ error: "not_allowed" }, 403);
     const [created] = await db.insert(messages).values({ fromId: current.id, toId: to, body: messageBody })
       .returning({ id: messages.id, fromId: messages.fromId, toId: messages.toId, body: messages.body, createdAt: messages.createdAt });
     return json({ message: created }, 201);
