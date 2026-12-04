@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     private var loginEmail = ""
     private var profileLevel = "A1"
     private var profileLang = "en"
+    private var profileLoaded = false
     private var pendingCheckoutUrl = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -795,20 +796,46 @@ class MainActivity : Activity() {
     }
 
     private fun learnScreen(b: LinearLayout) {
+        val data = dashboardData
+        val assessmentRow = data?.optJSONObject("assessment")
+        val owned = data?.optJSONArray("packages") ?: JSONArray()
         b.addView(label("Learn", 25f, forest, true))
         gap(b, 8)
-        b.addView(label("Your study tools and learning progress.", 13f, muted))
-        gap(b, 14)
-        listOf("Placement test" to "Check your current English level", "Learning materials" to "Books, audio and study resources", "Assignments" to "Practice tasks from your classes", "Progress" to "Your learning history").forEach { (title, subtitle) ->
-            b.addView(card(Color.WHITE).apply { addView(label(title, 16f, forest, true)); addView(label(subtitle, 12f, muted)) })
+        b.addView(label("Your learning progress and lesson credits.", 13f, muted))
+        gap(b, 16)
+        val levelCard = card(forest, false)
+        levelCard.addView(label("CURRENT ENGLISH LEVEL", 9f, gold, true).apply { letterSpacing = .13f })
+        gap(levelCard, 7)
+        levelCard.addView(label(if (assessmentRow?.optString("status") == "completed") assessmentRow.optString("level", "—") else "Not assessed yet", 30f, Color.WHITE, true))
+        levelCard.addView(label(if (assessmentRow?.optString("status") == "completed") "Your placement result is saved to your account." else "Take the placement test or choose a teacher directly.", 12f, Color.rgb(220, 233, 225)))
+        b.addView(levelCard)
+        gap(b, 18)
+        b.addView(label("Purchased lesson packages", 19f, forest, true))
+        if (owned.length() == 0) {
             gap(b, 9)
+            b.addView(card(Color.WHITE).apply { addView(label("You don't have any lesson packages yet.", 13f, muted)) })
+        } else {
+            for (i in 0 until owned.length()) {
+                val pack = owned.optJSONObject(i) ?: continue
+                gap(b, 8)
+                b.addView(card(Color.WHITE).apply {
+                    addView(label(pack.optString("teacherName"), 15f, forest, true))
+                    addView(label("${pack.optInt("remainingLessons")} of ${pack.optInt("totalLessons")} lessons remaining", 12f, teal, true))
+                    addView(label("${pack.optInt("duration")} minute lessons", 11f, muted))
+                })
+            }
         }
+        gap(b, 18)
+        primary(b, "Explore lesson packages") { loadPackages() }
+        gap(b, 9)
+        secondary(b, "Find a teacher") { loadTeachers() }
+        gap(b, 9)
+        secondary(b, "Placement test options") { screen = "path"; render() }
     }
 
     private fun profileScreen(b: LinearLayout) {
         val account = user
-        profileLevel = account?.optString("level", "A1")?.ifBlank { "A1" } ?: "A1"
-        profileLang = account?.optString("nativeLang", "en")?.ifBlank { "en" } ?: "en"
+        if (!profileLoaded) {\n            profileLevel = account?.optString("level", "A1")?.ifBlank { "A1" } ?: "A1"\n            profileLang = account?.optString("nativeLang", "en")?.ifBlank { "en" } ?: "en"\n            profileLoaded = true\n        }
         b.addView(label("My profile", 25f, forest, true))
         gap(b, 8)
         b.addView(label("Manage your Lingorain account details.", 13f, muted))
@@ -921,7 +948,7 @@ class MainActivity : Activity() {
 
     private fun logout() {
         api("POST", "auth/logout", JSONObject()) { _, _ ->
-            clearSession(); user = null; dashboardData = null; screen = "welcome"; render()
+            clearSession(); user = null; dashboardData = null; profileLoaded = false; screen = "welcome"; render()
         }
     }
 
