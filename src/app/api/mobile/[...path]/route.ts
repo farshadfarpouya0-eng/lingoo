@@ -162,28 +162,53 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
     });
   }
   if (key === "dashboard") {
-    const { user, response } = await student();
-    if (response) return response;
+    const current = await getUser();
+    if (!current) return json({ error: "unauthorized" }, 401);
+    if (current.role === "teacher") {
+      const [profile] = await db.select().from(teacherProfiles).where(eq(teacherProfiles.userId, current.id)).limit(1);
+      const [lessonRows, weeklySlots, blockedSlots, summary] = await Promise.all([
+        db.select({
+          id: lessons.id, studentId: lessons.studentId, studentName: users.name, studentAvatar: users.avatar,
+          startAt: lessons.startAt, duration: lessons.duration, status: lessons.status, price: lessons.price,
+          topic: lessons.topic, trial: lessons.trial, classType: lessons.classType, platform: lessons.platform,
+          teacherNotes: lessons.teacherNotes,
+        }).from(lessons).innerJoin(users, eq(users.id, lessons.studentId))
+          .where(eq(lessons.teacherId, current.id)).orderBy(desc(lessons.startAt)).limit(60),
+        db.select({ weekday: teacherWeeklySlots.weekday, startMinute: teacherWeeklySlots.startMinute, endMinute: teacherWeeklySlots.endMinute })
+          .from(teacherWeeklySlots).where(eq(teacherWeeklySlots.teacherId, current.id)),
+        db.select({ id: teacherBlockedSlots.id, startAt: teacherBlockedSlots.startAt, endAt: teacherBlockedSlots.endAt, reason: teacherBlockedSlots.reason })
+          .from(teacherBlockedSlots).where(and(eq(teacherBlockedSlots.teacherId, current.id), gt(teacherBlockedSlots.endAt, new Date())))
+          .orderBy(desc(teacherBlockedSlots.startAt)).limit(60),
+        db.select({
+          completedLessons: sql<number>`count(*) filter (where ${lessons.status} = 'completed')::int`,
+          students: sql<number>`count(distinct ${lessons.studentId})::int`,
+          upcomingLessons: sql<number>`count(*) filter (where ${lessons.status} in ('pending','confirmed') and ${lessons.startAt} >= now())::int`,
+        }).from(lessons).where(eq(lessons.teacherId, current.id)),
+      ]);
+      return json({ user: safeUser(current), teacher: profile || null, lessons: lessonRows, weeklySlots, blockedSlots, summary: summary || { completedLessons: 0, students: 0, upcomingLessons: 0 } });
+    }
+    if (current.role !== "student") return json({ error: "forbidden" }, 403);
+    const user = current;
     const groupSeatRows = await db.select({ lessonId: lessonParticipants.lessonId }).from(lessonParticipants)
-      .where(and(eq(lessonParticipants.studentId, user!.id), inArray(lessonParticipants.status, ["booked", "attended"])));
+      .where(and(eq(lessonParticipants.studentId, user.id), inArray(lessonParticipants.status, ["booked", "attended"])));
     const groupLessonIds = [...new Set(groupSeatRows.map(row => row.lessonId))];
     const lessonScope = groupLessonIds.length
-      ? or(eq(lessons.studentId, user!.id), inArray(lessons.id, groupLessonIds))
-      : eq(lessons.studentId, user!.id);
+      ? or(eq(lessons.studentId, user.id), inArray(lessons.id, groupLessonIds))
+      : eq(lessons.studentId, user.id);
     const [packageRows, lessonRows, latest] = await Promise.all([
       db.select({
         id: lessonPackages.id, teacherId: lessonPackages.teacherId, teacherName: users.name,
         avatar: users.avatar, duration: lessonPackages.duration, totalLessons: lessonPackages.totalLessons,
         remainingLessons: lessonPackages.remainingLessons, unitPrice: lessonPackages.unitPrice,
       }).from(lessonPackages).innerJoin(users, eq(users.id, lessonPackages.teacherId))
-        .where(eq(lessonPackages.studentId, user!.id)).orderBy(desc(lessonPackages.createdAt)),
+        .where(eq(lessonPackages.studentId, user.id)).orderBy(desc(lessonPackages.createdAt)),
       db.select({
         id: lessons.id, teacherId: lessons.teacherId, teacherName: users.name, teacherAvatar: users.avatar,
         startAt: lessons.startAt, duration: lessons.duration, status: lessons.status, price: lessons.price,
         topic: lessons.topic, trial: lessons.trial, classType: lessons.classType,
       }).from(lessons).innerJoin(users, eq(users.id, lessons.teacherId))
         .where(lessonScope).orderBy(desc(lessons.startAt)).limit(50),
-      getLatestAssessment(user!.id),
+      getLatestAssessment(user.id),
     ]);
     return json({ user: safeUser(user), packages: packageRows, lessons: lessonRows, assessment: latest });
   }
