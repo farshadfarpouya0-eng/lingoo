@@ -226,6 +226,7 @@ class MainActivity : Activity() {
             "teacher" -> teacherScreen(body)
             "packages" -> packagesScreen(body)
             "dashboard" -> dashboardScreen(body)
+            "schedule" -> teacherScheduleScreen(body)
             "classes" -> classesScreen(body)
             "learn" -> learnScreen(body)
             "profile" -> profileScreen(body)
@@ -238,7 +239,7 @@ class MainActivity : Activity() {
             progress.setPadding(0, dp(10), 0, dp(10))
             root.addView(progress)
         }
-        if (user != null && screen in listOf("dashboard", "classes", "learn", "profile", "wallet")) root.addView(bottomBar())
+        if (user != null && screen in listOf("dashboard", "classes", "schedule", "learn", "profile", "wallet")) root.addView(bottomBar())
     }
 
     private fun header(): View {
@@ -264,6 +265,23 @@ class MainActivity : Activity() {
     }
 
     private fun welcome(b: LinearLayout) {
+        val heroImage = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(soft, 22)
+            contentDescription = "Lingorain learning"
+        }
+        b.addView(heroImage, LinearLayout.LayoutParams(-1, dp(176)))
+        io.execute {
+            try {
+                val connection = (URL("https://lingorain.vercel.app/images/teacher-onboarding.webp").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10000; readTimeout = 15000
+                }
+                val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                connection.disconnect()
+                if (bitmap != null) runOnUiThread { if (!isFinishing) heroImage.setImageBitmap(bitmap) }
+            } catch (_: Exception) { }
+        }
+        gap(b, 14)
         val hero = card(forest, false).apply { setPadding(dp(24), dp(28), dp(24), dp(26)) }
         hero.addView(label("LEARN ENGLISH, YOUR WAY", 10f, gold, true).apply { letterSpacing = .16f })
         gap(hero, 18)
@@ -828,6 +846,10 @@ class MainActivity : Activity() {
     private fun dashboardScreen(b: LinearLayout) {
         val data = dashboardData
         val account = data?.optJSONObject("user") ?: user
+        if (account?.optString("role") == "teacher") {
+            teacherDashboardScreen(b, data, account)
+            return
+        }
         b.addView(label("STUDENT SPACE", 10f, teal, true).apply { letterSpacing = .15f })
         gap(b, 8)
         b.addView(label("Hello, ${account?.optString("name")?.substringBefore(" ") ?: "there"}.", 27f, forest, true))
@@ -876,17 +898,129 @@ class MainActivity : Activity() {
         secondary(b, "Take or review placement test") { screen = "path"; render() }
     }
 
+    private fun teacherDashboardScreen(b: LinearLayout, data: JSONObject?, account: JSONObject) {
+        val profile = data?.optJSONObject("teacher")
+        val stats = data?.optJSONObject("summary") ?: JSONObject()
+        val rows = data?.optJSONArray("lessons") ?: JSONArray()
+        b.addView(label("TEACHER WORKSPACE", 10f, teal, true).apply { letterSpacing = .16f })
+        gap(b, 8)
+        b.addView(label("Welcome back, ${account.optString("name").substringBefore(" ").ifBlank { "Teacher" }}", 26f, forest, true))
+        gap(b, 6)
+        b.addView(label("Your teaching activity, classes and earnings at a glance.", 13f, muted))
+        gap(b, 16)
+        if (profile?.optBoolean("active") == false) {
+            b.addView(card(Color.rgb(255, 247, 230)).apply {
+                addView(label("PROFILE UNDER REVIEW", 10f, Color.rgb(145, 94, 24), true))
+                gap(this, 6)
+                addView(label("Your teacher profile is waiting for admin approval. Complete your profile and submit the required documents.", 12f, ink))
+                gap(this, 10)
+                secondary(this, "Open teacher profile") { screen = "profile"; render() }
+            })
+            gap(b, 14)
+        }
+        val statsCard = card(forest, false)
+        statsCard.addView(label("TEACHER OVERVIEW", 10f, gold, true))
+        gap(statsCard, 12)
+        listOf(
+            "Upcoming classes" to stats.optInt("upcomingLessons").toString(),
+            "Completed lessons" to stats.optInt("completedLessons").toString(),
+            "Students taught" to stats.optInt("students").toString(),
+            "Wallet balance" to money(account.optInt("balance"))
+        ).chunked(2).forEach { group ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            group.forEach { item ->
+                val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(5), dp(7), dp(5), dp(7)) }
+                cell.addView(label(item.second, 21f, Color.WHITE, true))
+                cell.addView(label(item.first, 10f, Color.rgb(218, 232, 224)))
+                row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            statsCard.addView(row)
+        }
+        b.addView(statsCard)
+        gap(b, 18)
+        b.addView(label("Teacher tools", 19f, forest, true))
+        gap(b, 10)
+        listOf("My classes" to "classes", "Teaching schedule" to "schedule", "My profile & verification" to "profile", "Wallet & earnings" to "wallet", "LingoRoom practice" to "learn").chunked(2).forEach { group ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            group.forEach { item ->
+                val tile = label(item.first, 12f, forest, true).apply {
+                    background = rounded(Color.WHITE, 16, line)
+                    setPadding(dp(12), dp(17), dp(12), dp(17))
+                    setOnClickListener {
+                        screen = item.second
+                        if (screen == "wallet") loadDashboard() else render()
+                    }
+                }
+                row.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+            }
+            if (group.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            b.addView(row)
+        }
+        gap(b, 18)
+        b.addView(label("Upcoming classes", 19f, forest, true))
+        val upcoming = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            .filter { it.optString("status") in listOf("pending", "confirmed") }
+            .sortedBy { it.optString("startAt") }
+        if (upcoming.isEmpty()) {
+            gap(b, 8)
+            b.addView(card(Color.WHITE).apply { addView(label("No upcoming classes", 14f, forest, true)); gap(this, 5); addView(label("New student bookings will appear here.", 12f, muted)) })
+        } else upcoming.take(5).forEach { lesson ->
+            gap(b, 8)
+            b.addView(card(Color.WHITE).apply {
+                addView(label(lesson.optString("studentName"), 15f, forest, true))
+                gap(this, 4)
+                addView(label("${formatSlot(lesson.optString("startAt"))} · ${lesson.optInt("duration")} min", 11f, muted))
+                gap(this, 7)
+                addView(pill(lesson.optString("status").uppercase(Locale.US)))
+                if (lesson.optString("topic").isNotBlank()) addView(label(lesson.optString("topic"), 11f, muted))
+            })
+        }
+        gap(b, 12)
+        secondary(b, "Refresh teacher dashboard") { loadDashboard() }
+    }
+
+    private fun teacherScheduleScreen(b: LinearLayout) {
+        val slots = dashboardData?.optJSONArray("weeklySlots") ?: JSONArray()
+        val blocked = dashboardData?.optJSONArray("blockedSlots") ?: JSONArray()
+        b.addView(label("Teaching schedule", 25f, forest, true))
+        gap(b, 7)
+        b.addView(label("Your saved weekly availability from the Lingorain database.", 13f, muted))
+        gap(b, 14)
+        b.addView(label("WEEKLY AVAILABILITY", 10f, teal, true))
+        if (slots.length() == 0) {
+            gap(b, 8)
+            b.addView(card(Color.WHITE).apply { addView(label("No weekly availability has been set yet.", 13f, muted)) })
+        } else for (i in 0 until slots.length()) {
+            val slot = slots.optJSONObject(i) ?: continue
+            gap(b, 6)
+            b.addView(card(Color.WHITE).apply {
+                addView(label("Day ${slot.optInt("weekday") + 1}", 14f, forest, true))
+                addView(label("${slot.optInt("startMinute") / 60}:${(slot.optInt("startMinute") % 60).toString().padStart(2, '0')} – ${slot.optInt("endMinute") / 60}:${(slot.optInt("endMinute") % 60).toString().padStart(2, '0')}", 12f, muted))
+            })
+        }
+        gap(b, 16)
+        b.addView(label("BLOCKED TIMES", 10f, teal, true))
+        if (blocked.length() == 0) { gap(b, 8); b.addView(card(Color.WHITE).apply { addView(label("No blocked time slots.", 13f, muted)) }) }
+        else for (i in 0 until blocked.length()) {
+            val item = blocked.optJSONObject(i) ?: continue
+            gap(b, 6)
+            b.addView(card(Color.WHITE).apply { addView(label(item.optString("reason").ifBlank { "Unavailable" }, 13f, forest, true)); addView(label(formatSlot(item.optString("startAt")), 11f, muted)) })
+        }
+        gap(b, 14)
+        secondary(b, "Refresh schedule") { loadDashboard() }
+    }
+
     private fun classesScreen(b: LinearLayout) {
         val rows = dashboardData?.optJSONArray("lessons") ?: JSONArray()
-        b.addView(label("My classes", 25f, forest, true))
+        b.addView(label(if (user?.optString("role") == "teacher") "My students & classes" else "My classes", 25f, forest, true))
         gap(b, 8)
-        b.addView(label("Your confirmed bookings and lesson history from Lingorain.", 13f, muted))
+        b.addView(label(if (user?.optString("role") == "teacher") "Your student bookings and lesson history." else "Your confirmed bookings and lesson history from Lingorain.", 13f, muted))
         if (rows.length() == 0) { gap(b, 14); b.addView(card(Color.WHITE).apply { addView(label("No lessons to show yet.", 14f, muted)) }); return }
         for (i in 0 until rows.length()) {
             val item = rows.optJSONObject(i) ?: continue
             gap(b, 10)
             b.addView(card(Color.WHITE).apply {
-                addView(label(item.optString("teacherName"), 16f, forest, true))
+                addView(label(if (user?.optString("role") == "teacher") item.optString("studentName") else item.optString("teacherName"), 16f, forest, true))
                 addView(label(formatSlot(item.optString("startAt")), 12f, muted))
                 addView(label("${item.optInt("duration")} minutes  ·  ${item.optString("status")}", 11f, teal, true))
                 if (item.optString("topic").isNotBlank()) addView(label(item.optString("topic"), 12f, muted))
