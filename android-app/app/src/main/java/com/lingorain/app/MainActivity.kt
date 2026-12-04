@@ -1374,36 +1374,118 @@ class MainActivity : Activity() {
     }
 
     private fun walletScreen(b: LinearLayout) {
-        backLink(b, "Back to dashboard") { screen = "dashboard"; loadDashboard() }
-        gap(b, 14)
-        b.addView(label("Your wallet", 25f, forest, true))
-        gap(b, 8)
-        val balance = user?.optInt("balance") ?: dashboardData?.optJSONObject("user")?.optInt("balance") ?: 0
-        b.addView(card(forest, false).apply {
-            addView(label("AVAILABLE BALANCE", 10f, gold, true))
-            gap(this, 7)
-            addView(label(money(balance), 30f, Color.WHITE, true))
-        })
+        val data = walletData
+        val account = data?.optJSONObject("user") ?: user
+        val teacherMode = account?.optString("role") == "teacher"
+        val balance = account?.optInt("balance") ?: 0
+        b.addView(label(if (teacherMode) "Earnings & wallet" else "My wallet", 26f, forest, true))
+        gap(b, 5)
+        b.addView(label(if (teacherMode) "Your teaching income, payouts and transaction history." else "Your balance, payments and transaction history.", 12f, muted))
+        gap(b, 17)
+        val balanceCard = card(forest, false)
+        balanceCard.addView(label(if (teacherMode) "AVAILABLE EARNINGS" else "AVAILABLE BALANCE", 9f, gold, true).apply { letterSpacing = .14f })
+        gap(balanceCard, 8)
+        balanceCard.addView(label(money(balance), 32f, Color.WHITE, true))
+        if (teacherMode) {
+            gap(balanceCard, 7)
+            balanceCard.addView(label("Total earned: " + money(data?.optInt("earned") ?: 0), 11f, Color.rgb(223, 238, 229)))
+        }
+        b.addView(balanceCard)
         gap(b, 20)
-        b.addView(label("Top up your wallet", 19f, forest, true))
-        gap(b, 7)
-        b.addView(label("Choose an amount. The app uses the same payment configuration as your Lingorain account.", 12f, muted))
-        gap(b, 14)
-        listOf(2000, 5000, 10000, 20000).forEach { amount ->
-            secondary(b, money(amount)) {
-                api("POST", "wallet/topup", JSONObject().put("amount", amount)) { data, status ->
-                    if (status in 200..299 && data != null) {
-                        val checkout = data.optString("checkoutUrl")
-                        if (checkout.isNotBlank()) { pendingCheckoutUrl = checkout; screen = "payment_web"; render() }
-                        else { user?.put("balance", data.optInt("balance")); loadDashboard() }
-                    } else { errorText = when (data?.optString("error")) {
-                        "payments_unavailable" -> "Online payments are not configured for this account."
-                        else -> "Wallet top-up could not be started."
-                    }; render() }
+        if (teacherMode) {
+            sectionHeading(b, "Request a payout", "Withdraw earnings to your selected payment account")
+            gap(b, 10)
+            val amount = input(b, "Amount (USD)", "e.g. 25.00", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            b.addView(label("PAYOUT METHOD", 9f, teal, true))
+            gap(b, 7)
+            choiceRow(b, listOf("Bank" to "Bank", "PayPal" to "PayPal", "Wise" to "Wise"), payoutMethod) { payoutMethod = it; render() }
+            gap(b, 7)
+            choiceRow(b, listOf("Alipay" to "Alipay", "PayPay" to "PayPay"), payoutMethod) { payoutMethod = it; render() }
+            val accountInput = input(b, "Payout account", "Enter account or leave blank to use saved details")
+            b.addView(label("Minimum payout is US$20. Payout details are encrypted before storage.", 10f, muted))
+            gap(b, 12)
+            error(b)
+            primary(b, "Request payout") {
+                val dollars = amount.text.toString().trim().toDoubleOrNull()
+                val cents = if (dollars != null) kotlin.math.round(dollars * 100).toInt() else 0
+                if (cents < 2000) {
+                    errorText = "Enter an amount of at least US$20."
+                    render()
+                } else {
+                    val payload = JSONObject().put("amount", cents).put("method", payoutMethod).put("account", accountInput.text.toString().trim())
+                    api("POST", "wallet/payout", payload) { response, status ->
+                        if (status in 200..299) {
+                            Toast.makeText(this, "Payout request submitted.", Toast.LENGTH_LONG).show()
+                            loadWallet()
+                        } else {
+                            errorText = when (response?.optString("error")) {
+                                "balance" -> "Your available balance is not enough."
+                                "payout_config" -> "Payout encryption is not configured. Contact support."
+                                else -> "Payout request could not be submitted."
+                            }
+                            render()
+                        }
+                    }
                 }
             }
-            gap(b, 8)
+            val payoutRows = data?.optJSONArray("payouts") ?: JSONArray()
+            gap(b, 20)
+            sectionHeading(b, "Payout history", "Recent withdrawal requests")
+            if (payoutRows.length() == 0) {
+                gap(b, 8)
+                b.addView(card(Color.WHITE).apply { addView(label("No payout requests yet.", 12f, muted)) })
+            } else for (i in 0 until payoutRows.length()) {
+                val item = payoutRows.optJSONObject(i) ?: continue
+                gap(b, 7)
+                b.addView(card(Color.WHITE).apply {
+                    addView(label(money(item.optInt("amount")) + " · " + item.optString("method"), 13f, forest, true))
+                    addView(label(item.optString("status").uppercase(Locale.US), 9f, teal, true))
+                    addView(label(item.optString("createdAt"), 9f, muted))
+                })
+            }
+        } else {
+            sectionHeading(b, "Add funds", "Choose an amount to continue to secure checkout")
+            gap(b, 10)
+            listOf(2000, 5000, 10000, 20000).forEach { amount ->
+                secondary(b, "Add " + money(amount)) {
+                    api("POST", "wallet/topup", JSONObject().put("amount", amount)) { response, status ->
+                        if (status in 200..299 && response != null) {
+                            val checkout = response.optString("checkoutUrl")
+                            if (checkout.isNotBlank()) { pendingCheckoutUrl = checkout; screen = "payment_web"; render() }
+                            else { user?.put("balance", response.optInt("balance")); loadWallet() }
+                        } else {
+                            errorText = when (response?.optString("error")) {
+                                "payments_unavailable" -> "Online payments are not configured for this account."
+                                else -> "Wallet top-up could not be started."
+                            }
+                            render()
+                        }
+                    }
+                }
+                gap(b, 7)
+            }
         }
+        val txRows = data?.optJSONArray("transactions") ?: JSONArray()
+        gap(b, 21)
+        sectionHeading(b, "Transaction history", "Your latest wallet activity")
+        if (txRows.length() == 0) {
+            gap(b, 8)
+            b.addView(card(Color.WHITE).apply { addView(label("No transactions yet.", 12f, muted)) })
+        } else for (i in 0 until txRows.length()) {
+            val item = txRows.optJSONObject(i) ?: continue
+            val amount = item.optInt("amount")
+            gap(b, 7)
+            b.addView(card(Color.WHITE).apply {
+                addView(label(item.optString("note").ifBlank { item.optString("type") }, 12f, forest, true))
+                gap(this, 4)
+                val prefix = if (amount > 0) "+" else ""
+                addView(label(prefix + money(amount), 13f, if (amount >= 0) teal else ink, true))
+                addView(label(item.optString("createdAt"), 9f, muted))
+            })
+        }
+        gap(b, 12)
+        secondary(b, "Refresh wallet") { loadWallet() }
+        gap(b, 7)
         error(b)
     }
 
