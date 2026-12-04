@@ -1251,6 +1251,15 @@ class MainActivity : Activity() {
         secondary(b, "Refresh dashboard") { loadDashboard() }
     }
 
+    private fun removeTeacherVideo(kind: String) {
+        api("POST", "profile/video", JSONObject().put("kind", kind).put("remove", true)) { _, status ->
+            if (status in 200..299) {
+                Toast.makeText(this, "Video removed.", Toast.LENGTH_SHORT).show()
+                loadDashboard("profile")
+            } else { errorText = "Video could not be removed."; render() }
+        }
+    }
+
     private fun teacherScheduleScreen(b: LinearLayout) {
         val slots = dashboardData?.optJSONArray("weeklySlots") ?: JSONArray()
         val blocked = dashboardData?.optJSONArray("blockedSlots") ?: JSONArray()
@@ -1535,10 +1544,7 @@ class MainActivity : Activity() {
     }
 
     private fun profileScreen(b: LinearLayout) {
-        if (user?.optString("role") == "teacher") {
-            teacherProfileScreen(b)
-            return
-        }
+        if (user?.optString("role") == "teacher") { teacherProfileScreen(b); return }
         val account = user
         if (!profileLoaded) {
             profileLevel = account?.optString("level", "A1")?.ifBlank { "A1" } ?: "A1"
@@ -1546,8 +1552,10 @@ class MainActivity : Activity() {
             profileLoaded = true
         }
         b.addView(label("My profile", 25f, forest, true))
-        gap(b, 8)
-        b.addView(label("Manage your Lingorain account details.", 13f, muted))
+        gap(b, 7)
+        b.addView(label("Your account, learning preferences and profile photo.", 13f, muted))
+        gap(b, 16)
+        secondary(b, "Change profile photo") { choosePrivateUpload("avatar") }
         gap(b, 16)
         val name = input(b, "Full name", "Your name")
         name.setText(account?.optString("name") ?: "")
@@ -1559,7 +1567,7 @@ class MainActivity : Activity() {
         gap(b, 8)
         choiceRow(b, listOf("English" to "en", "日本語" to "ja", "中文" to "zh"), profileLang) { profileLang = it; render() }
         gap(b, 16)
-        b.addView(label("Time zone: ${TimeZone.getDefault().id}", 11f, muted))
+        b.addView(label("Time zone: " + TimeZone.getDefault().id, 11f, muted))
         gap(b, 14)
         error(b)
         primary(b, "Save changes") {
@@ -1578,15 +1586,16 @@ class MainActivity : Activity() {
 
     private fun teacherProfileScreen(b: LinearLayout) {
         val profile = dashboardData?.optJSONObject("teacher")
+        val documents = dashboardData?.optJSONArray("teacherDocs") ?: JSONArray()
         b.addView(label("Teacher profile", 25f, forest, true))
         gap(b, 7)
-        b.addView(label("Keep your public teaching profile complete and up to date.", 13f, muted))
+        b.addView(label("Your public identity, teaching details and verification media.", 13f, muted))
         gap(b, 16)
+        secondary(b, "Change profile photo") { choosePrivateUpload("avatar") }
+        gap(b, 14)
         val name = input(b, "Full name", "Your name").apply { setText(user?.optString("name") ?: "") }
-        val headline = input(b, "Teaching headline", "e.g. Certified English teacher")
-            .apply { setText(profile?.optString("headline") ?: "") }
-        val bio = input(b, "Teaching biography", "Introduce your teaching style and experience")
-            .apply { setText(profile?.optString("bio") ?: "") }
+        val headline = input(b, "Teaching headline", "e.g. Certified English teacher").apply { setText(profile?.optString("headline") ?: "") }
+        val bio = input(b, "Teaching biography", "Introduce your teaching style and experience").apply { setText(profile?.optString("bio") ?: "") }
         val country = input(b, "Country", "Country").apply { setText(profile?.optString("country") ?: "") }
         val accent = input(b, "Accent", "e.g. American English").apply { setText(profile?.optString("accent") ?: "") }
         val speaks = input(b, "Languages", "e.g. English, Persian").apply { setText(profile?.optString("speaks") ?: "") }
@@ -1621,8 +1630,51 @@ class MainActivity : Activity() {
                 } else { errorText = "Teacher profile could not be saved."; render() }
             }
         }
-        gap(b, 12)
-        secondary(b, "Refresh teacher data") { loadDashboard() }
+
+        gap(b, 21)
+        sectionHeading(b, "Identity and credentials", "Upload private documents for admin verification")
+        gap(b, 9)
+        choiceRow(b, listOf("Identity" to "identity", "University" to "university", "Teaching" to "teaching", "Other" to "other"), teacherDocumentType) {
+            teacherDocumentType = it
+            render()
+        }
+        gap(b, 9)
+        secondary(b, "Choose document to upload") { choosePrivateUpload("document", teacherDocumentType) }
+        if (documents.length() == 0) {
+            gap(b, 8)
+            b.addView(card(Color.WHITE).apply { addView(label("No documents uploaded yet.", 11f, muted)) })
+        } else for (i in 0 until documents.length()) {
+            val doc = documents.optJSONObject(i) ?: continue
+            gap(b, 7)
+            b.addView(card(Color.WHITE).apply {
+                addView(label(doc.optString("documentType").replaceFirstChar { it.uppercase() }, 12f, forest, true))
+                addView(label(if (doc.optBoolean("optionalCredential")) "Optional credential" else "Required identity check", 9f, muted))
+                addView(pill(doc.optString("status").uppercase(Locale.US)))
+            })
+        }
+
+        gap(b, 21)
+        sectionHeading(b, "Introduction and sample videos", "Add MP4 or WebM videos to your public teacher profile")
+        val introUrl = profile?.optString("introVideoUrl").orEmpty()
+        val sampleUrl = profile?.optString("sampleVideoUrl").orEmpty()
+        gap(b, 8)
+        b.addView(card(Color.WHITE).apply {
+            addView(label("Introduction video", 13f, forest, true))
+            addView(label(if (introUrl.isBlank()) "No introduction video saved." else "Video is saved on your profile.", 10f, muted))
+            gap(this, 7)
+            secondary(this, if (introUrl.isBlank()) "Upload introduction video" else "Replace introduction video") { choosePrivateUpload("video", "intro") }
+            if (introUrl.isNotBlank()) { gap(this, 5); secondary(this, "Remove introduction video") { removeTeacherVideo("intro") } }
+        })
+        gap(b, 8)
+        b.addView(card(Color.WHITE).apply {
+            addView(label("Sample lesson video", 13f, forest, true))
+            addView(label(if (sampleUrl.isBlank()) "No sample lesson video saved." else "Video is saved on your profile.", 10f, muted))
+            gap(this, 7)
+            secondary(this, if (sampleUrl.isBlank()) "Upload sample video" else "Replace sample video") { choosePrivateUpload("video", "sample") }
+            if (sampleUrl.isNotBlank()) { gap(this, 5); secondary(this, "Remove sample video") { removeTeacherVideo("sample") } }
+        })
+        gap(b, 14)
+        secondary(b, "Refresh teacher data") { loadDashboard("profile") }
     }
 
     private fun walletScreen(b: LinearLayout) {
