@@ -366,7 +366,13 @@ class MainActivity : Activity() {
         b.addView(label(if (authMode == "register") "Create your account" else "Welcome back", 28f, forest, true))
         gap(b, 7)
         b.addView(label(if (authMode == "register") "Join Lingorain and start your English journey." else "Sign in to continue learning.", 14f, muted))
-        gap(b, 24)
+        gap(b, 18)
+        if (authMode == "register") {
+            b.addView(label("I WANT TO JOIN AS", 9f, teal, true).apply { letterSpacing = .13f })
+            gap(b, 8)
+            choiceRow(b, listOf("Student" to "student", "Teacher" to "teacher"), roleChoice) { roleChoice = it; render() }
+            gap(b, 16)
+        }
         val name = if (authMode == "register") input(b, "Full name", "Your name") else null
         val email = input(b, "Email address", "name@example.com", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val password = input(b, "Password", if (authMode == "register") "At least 12 characters" else "Your password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -374,7 +380,7 @@ class MainActivity : Activity() {
         error(b)
         primary(b, if (authMode == "register") "Create account" else "Sign in") {
             val payload = JSONObject().put("email", email.text.toString().trim()).put("password", password.text.toString())
-            if (authMode == "register") payload.put("name", name?.text.toString().trim()).put("nativeLang", "en").put("timeZone", TimeZone.getDefault().id)
+            if (authMode == "register") payload.put("name", name?.text.toString().trim()).put("nativeLang", "en").put("timeZone", TimeZone.getDefault().id).put("role", roleChoice)
             api("POST", if (authMode == "register") "auth/register" else "auth/login", payload) { data, status ->
                 if (status in 200..299) {
                     if (data?.optBoolean("verificationRequired") == true) {
@@ -382,7 +388,10 @@ class MainActivity : Activity() {
                         screen = "auth"; authMode = "login"; render()
                     } else {
                         user = data?.optJSONObject("user")
-                        if (user != null) { screen = "path"; render() } else render()
+                        if (user != null) {
+                            if (user?.optString("role") == "teacher") loadDashboard()
+                            else { screen = "path"; render() }
+                        } else render()
                     }
                 } else {
                     errorText = authError(data?.optString("error") ?: "network")
