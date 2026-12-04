@@ -245,6 +245,7 @@ class MainActivity : Activity() {
             "learn" -> learnScreen(body)
             "profile" -> profileScreen(body)
             "wallet" -> walletScreen(body)
+            "messages" -> messagesScreen(body)
             "payment_web" -> paymentWeb(body)
         }
         if (busy) {
@@ -253,7 +254,7 @@ class MainActivity : Activity() {
             progress.setPadding(0, dp(9), 0, dp(9))
             root.addView(progress)
         }
-        if (user != null && screen in listOf("dashboard", "classes", "schedule", "learn", "profile", "wallet")) root.addView(bottomBar())
+        if (user != null && screen in listOf("dashboard", "classes", "schedule", "learn", "profile", "wallet", "messages")) root.addView(bottomBar())
         scroll.alpha = 0f
         scroll.translationY = dp(7).toFloat()
         scroll.post { scroll.animate().alpha(1f).translationY(0f).setDuration(190).start() }
