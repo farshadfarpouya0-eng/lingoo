@@ -246,6 +246,20 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     return json({ ok: true });
   }
 
+  if (key === "profile/update") {
+    const { user, response } = await student();
+    if (response) return response;
+    const name = String(body.name || "").trim().slice(0, 60);
+    const level = ["A1", "A2", "B1", "B2", "C1", "C2"].includes(String(body.level)) ? String(body.level) : user!.level;
+    const nativeLang = ["en", "ja", "zh"].includes(String(body.nativeLang)) ? String(body.nativeLang) : user!.nativeLang;
+    const requestedZone = String(body.timeZone || "");
+    const timeZone = isValidTimeZone(requestedZone) ? requestedZone : user!.timeZone;
+    if (name.length < 2) return json({ error: "name" }, 400);
+    await db.update(users).set({ name, level, nativeLang, timeZone }).where(eq(users.id, user!.id));
+    const [updated] = await db.select().from(users).where(eq(users.id, user!.id)).limit(1);
+    return json({ ok: true, user: safeUser(updated as Awaited<ReturnType<typeof getUser>>) });
+  }
+
   if (key === "assessment") {
     const { user, response } = await student();
     if (response) return response;
