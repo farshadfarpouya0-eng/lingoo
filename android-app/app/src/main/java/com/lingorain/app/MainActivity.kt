@@ -389,7 +389,7 @@ class MainActivity : Activity() {
                     } else {
                         user = data?.optJSONObject("user")
                         if (user != null) {
-                            if (user?.optString("role") == "teacher") loadDashboard()
+                            if (user?.optString("role") == "teacher" || authMode == "login") loadDashboard()
                             else { screen = "path"; render() }
                         } else render()
                     }
@@ -1005,6 +1005,8 @@ class MainActivity : Activity() {
         actions2.addView(actionTile("My learning", "Level & course credits", "↗", forest) { screen = "learn"; render() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
         actions2.addView(actionTile("Wallet", "Balance & payments", "$", teal) { loadWallet() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
         b.addView(actions2)
+        gap(b, 9)
+        secondary(b, "Open inbox") { loadMessages() }
     }
 
     private fun teacherDashboardScreen(b: LinearLayout, data: JSONObject?, account: JSONObject) {
@@ -1252,7 +1254,7 @@ class MainActivity : Activity() {
             b.addView(row)
         }
         gap(b, 14)
-        secondary(b, "Refresh schedule") { scheduleEditorInitialized = false; loadDashboard(); screen = "schedule" }
+        secondary(b, "Refresh schedule") { scheduleEditorInitialized = false; loadDashboard("schedule") }
     }
 
     private fun classesScreen(b: LinearLayout) {
@@ -1813,8 +1815,7 @@ class MainActivity : Activity() {
             if (status in 200..299) {
                 scheduleEditorInitialized = false
                 Toast.makeText(this, "Weekly availability saved.", Toast.LENGTH_SHORT).show()
-                loadDashboard()
-                screen = "schedule"
+                loadDashboard("schedule")
             } else {
                 errorText = "Weekly schedule could not be saved."
                 render()
