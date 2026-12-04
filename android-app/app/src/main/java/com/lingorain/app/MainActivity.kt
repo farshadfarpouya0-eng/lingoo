@@ -29,9 +29,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.TimeZone
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -42,7 +42,7 @@ import javax.crypto.spec.GCMParameterSpec
 import java.security.KeyStore
 
 class MainActivity : Activity() {
-    private val apiBase = "https://lingorain.vercel.app"
+    private val apiBase = "https://lingorain-git-prototype-lingorain-99a494-farshadfarpouya0-4782.vercel.app"
     private val forest = Color.rgb(18, 62, 57)
     private val teal = Color.rgb(27, 112, 98)
     private val paper = Color.rgb(247, 249, 246)
@@ -276,7 +276,7 @@ class MainActivity : Activity() {
         error(b)
         primary(b, if (authMode == "register") "Create account" else "Sign in") {
             val payload = JSONObject().put("email", email.text.toString().trim()).put("password", password.text.toString())
-            if (authMode == "register") payload.put("name", name?.text.toString().trim()).put("nativeLang", "en").put("timeZone", ZoneId.systemDefault().id)
+            if (authMode == "register") payload.put("name", name?.text.toString().trim()).put("nativeLang", "en").put("timeZone", TimeZone.getDefault().id)
             api("POST", if (authMode == "register") "auth/register" else "auth/login", payload) { data, status ->
                 if (status in 200..299) {
                     if (data?.optBoolean("verificationRequired") == true) {
@@ -537,7 +537,7 @@ class MainActivity : Activity() {
         b.addView(label("Select lesson length, then choose one of the teacher's live available times.", 13f, muted))
         gap(b, 15)
         choiceRow(b, listOf("25 minutes" to "25", "50 minutes" to "50"), selectedDuration.toString()) {
-            selectedDuration = it.toInt(); selectedSlot = ""; render()
+            selectedDuration = it.toInt(); selectedSlot = ""; selectedTrial = false; selectedPackageId = 0; render()
         }
         gap(b, 14)
         val slots = teacherData?.optJSONArray(if (selectedDuration == 25) "slots25" else "slots50") ?: JSONArray()
@@ -586,7 +586,7 @@ class MainActivity : Activity() {
             val payload = JSONObject()
                 .put("teacherId", selectedTeacherId).put("startAt", selectedSlot)
                 .put("duration", selectedDuration).put("trial", selectedTrial)
-                .put("classType", "private").put("packageId", selectedPackageId)
+                .put("classType", "private").put("packageId", if (selectedTrial) 0 else selectedPackageId)
             api("POST", "booking", payload) { data, status ->
                 if (status in 200..299) { Toast.makeText(this, "Lesson booking created.", Toast.LENGTH_LONG).show(); screen = "dashboard"; loadDashboard() }
                 else {
@@ -969,8 +969,10 @@ class MainActivity : Activity() {
     private fun initials(name: String): String = name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull()?.toString() }.joinToString("").uppercase(Locale.US).ifBlank { "LR" }
     private fun money(cents: Int): String = String.format(Locale.US, "US$%.2f", cents / 100.0)
     private fun formatSlot(value: String): String = try {
-        val instant = Instant.parse(value)
-        DateTimeFormatter.ofPattern("EEE, d MMM  ·  HH:mm", Locale.US).withZone(ZoneId.systemDefault()).format(instant)
+        val source = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSX", Locale.US)
+        source.timeZone = TimeZone.getTimeZone("UTC")
+        val parsed = source.parse(value) ?: SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssX", Locale.US).parse(value)
+        SimpleDateFormat("EEE, d MMM  ·  HH:mm", Locale.US).apply { timeZone = TimeZone.getDefault() }.format(parsed ?: Date())
     } catch (_: Exception) { value }
 
     private fun authError(code: String): String = when (code) {
