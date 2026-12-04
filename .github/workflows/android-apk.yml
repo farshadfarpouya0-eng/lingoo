@@ -9,7 +9,7 @@ on:
       - ".github/workflows/android-apk.yml"
 
 concurrency:
-  group: lingorain-original-capacitor-apk
+  group: lingorain-android-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
