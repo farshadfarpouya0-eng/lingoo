@@ -164,6 +164,12 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   if (key === "dashboard") {
     const { user, response } = await student();
     if (response) return response;
+    const groupSeatRows = await db.select({ lessonId: lessonParticipants.lessonId }).from(lessonParticipants)
+      .where(and(eq(lessonParticipants.studentId, user!.id), inArray(lessonParticipants.status, ["booked", "attended"])));
+    const groupLessonIds = [...new Set(groupSeatRows.map(row => row.lessonId))];
+    const lessonScope = groupLessonIds.length
+      ? or(eq(lessons.studentId, user!.id), inArray(lessons.id, groupLessonIds))
+      : eq(lessons.studentId, user!.id);
     const [packageRows, lessonRows, latest] = await Promise.all([
       db.select({
         id: lessonPackages.id, teacherId: lessonPackages.teacherId, teacherName: users.name,
@@ -176,7 +182,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
         startAt: lessons.startAt, duration: lessons.duration, status: lessons.status, price: lessons.price,
         topic: lessons.topic, trial: lessons.trial, classType: lessons.classType,
       }).from(lessons).innerJoin(users, eq(users.id, lessons.teacherId))
-        .where(eq(lessons.studentId, user!.id)).orderBy(desc(lessons.startAt)).limit(50),
+        .where(lessonScope).orderBy(desc(lessons.startAt)).limit(50),
       getLatestAssessment(user!.id),
     ]);
     return json({ user: safeUser(user), packages: packageRows, lessons: lessonRows, assessment: latest });
