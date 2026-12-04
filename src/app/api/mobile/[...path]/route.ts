@@ -272,16 +272,36 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   }
 
   if (key === "profile/update") {
-    const { user, response } = await student();
-    if (response) return response;
+    const current = await getUser();
+    if (!current) return json({ error: "unauthorized" }, 401);
     const name = String(body.name || "").trim().slice(0, 60);
-    const level = ["A1", "A2", "B1", "B2", "C1", "C2"].includes(String(body.level)) ? String(body.level) : user!.level;
-    const nativeLang = ["en", "ja", "zh"].includes(String(body.nativeLang)) ? String(body.nativeLang) : user!.nativeLang;
-    const requestedZone = String(body.timeZone || "");
-    const timeZone = isValidTimeZone(requestedZone) ? requestedZone : user!.timeZone;
     if (name.length < 2) return json({ error: "name" }, 400);
-    await db.update(users).set({ name, level, nativeLang, timeZone }).where(eq(users.id, user!.id));
-    const [updated] = await db.select().from(users).where(eq(users.id, user!.id)).limit(1);
+    const requestedZone = String(body.timeZone || "");
+    const timeZone = isValidTimeZone(requestedZone) ? requestedZone : current.timeZone;
+    if (current.role === "teacher") {
+      const priceValue = Number(body.price);
+      const [existing] = await db.select().from(teacherProfiles).where(eq(teacherProfiles.userId, current.id)).limit(1);
+      await db.update(users).set({ name, timeZone }).where(eq(users.id, current.id));
+      await db.update(teacherProfiles).set({
+        headline: String(body.headline ?? existing?.headline ?? "").trim().slice(0, 120),
+        bio: String(body.bio ?? existing?.bio ?? "").trim().slice(0, 4000),
+        country: String(body.country ?? existing?.country ?? "").trim().slice(0, 80),
+        accent: String(body.accent ?? existing?.accent ?? "").trim().slice(0, 80),
+        speaks: String(body.speaks ?? existing?.speaks ?? "").trim().slice(0, 200),
+        tags: String(body.tags ?? existing?.tags ?? "").trim().slice(0, 500),
+        levels: String(body.levels ?? existing?.levels ?? "").trim().slice(0, 200),
+        price: Number.isFinite(priceValue) && priceValue >= 500 && priceValue <= 1000000 ? Math.round(priceValue) : (existing?.price ?? 0),
+        timeZone,
+      }).where(eq(teacherProfiles.userId, current.id));
+      const [updated] = await db.select().from(users).where(eq(users.id, current.id)).limit(1);
+      const [teacher] = await db.select().from(teacherProfiles).where(eq(teacherProfiles.userId, current.id)).limit(1);
+      return json({ ok: true, user: safeUser(updated as Awaited<ReturnType<typeof getUser>>), teacher: teacher || null });
+    }
+    if (current.role !== "student") return json({ error: "forbidden" }, 403);
+    const level = ["A1", "A2", "B1", "B2", "C1", "C2"].includes(String(body.level)) ? String(body.level) : current.level;
+    const nativeLang = ["en", "ja", "zh"].includes(String(body.nativeLang)) ? String(body.nativeLang) : current.nativeLang;
+    await db.update(users).set({ name, level, nativeLang, timeZone }).where(eq(users.id, current.id));
+    const [updated] = await db.select().from(users).where(eq(users.id, current.id)).limit(1);
     return json({ ok: true, user: safeUser(updated as Awaited<ReturnType<typeof getUser>>) });
   }
 
