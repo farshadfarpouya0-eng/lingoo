@@ -90,6 +90,10 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
         eq(lessonPackages.studentId, me.id), eq(lessonPackages.teacherId, id), gt(lessonPackages.remainingLessons, 0),
       )) : Promise.resolve([]),
       me?.role === "student" ? getLatestCompletedAssessment(me.id) : Promise.resolve(null),
+      me?.role === "student" ? db.select({ id: lessons.id }).from(lessons).where(and(eq(lessons.studentId, me.id), eq(lessons.teacherId, id), ne(lessons.status, "cancelled"))).limit(1) : Promise.resolve([]),
+      db.select({ id: lessons.id, startAt: lessons.startAt, duration: lessons.duration, capacity: lessons.capacity }).from(lessons).where(and(
+        eq(lessons.teacherId, id), eq(lessons.classType, "semi_private"), inArray(lessons.status, ["pending", "confirmed"]), gt(lessons.startAt, new Date()),
+      )),
     ]);
     const avail = {
       ...teacher,
