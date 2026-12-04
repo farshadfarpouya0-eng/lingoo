@@ -981,7 +981,7 @@ class MainActivity : Activity() {
             top.addView(label(initials(next.optString("teacherName")), 15f, forest, true).apply { gravity = Gravity.CENTER; background = rounded(soft, 17) }, LinearLayout.LayoutParams(dp(48), dp(48)))
             val teacherInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(11), 0, 0, 0) }
             teacherInfo.addView(label(next.optString("teacherName", "Your teacher"), 15f, forest, true))
-            teacherInfo.addView(label("$${next.optInt("duration")} minute lesson · $${next.optString("status").uppercase(Locale.US)}", 10f, muted))
+            teacherInfo.addView(label("${next.optInt("duration")} minute lesson · ${next.optString("status").uppercase(Locale.US)}", 10f, muted))
             top.addView(teacherInfo, LinearLayout.LayoutParams(0, -2, 1f))
             top.addView(pill("UP NEXT"))
             nextCard.addView(top)
@@ -991,7 +991,7 @@ class MainActivity : Activity() {
             gap(nextCard, 12)
             secondary(nextCard, "View all classes") { screen = "classes"; render() }
             b.addView(nextCard)
-            if (upcoming.size > 1) { gap(b, 8); b.addView(label("+ $${upcoming.size - 1} more upcoming lessons", 10f, muted)) }
+            if (upcoming.size > 1) { gap(b, 8); b.addView(label("+ ${upcoming.size - 1} more upcoming lessons", 10f, muted)) }
         }
 
         gap(b, 21)
@@ -1027,8 +1027,8 @@ class MainActivity : Activity() {
         val spotlightContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(18), dp(20), dp(18)) }
         spotlightContent.addView(label("YOUR TEACHING OVERVIEW", 8f, gold, true).apply { letterSpacing = .14f })
         gap(spotlightContent, 8)
-        spotlightContent.addView(label("$${stats.optInt("upcomingLessons")} upcoming classes", 23f, Color.WHITE, true))
-        spotlightContent.addView(label("$${stats.optInt("completedLessons")} completed · $${stats.optInt("students")} students taught", 11f, Color.rgb(223, 238, 229)))
+        spotlightContent.addView(label("${stats.optInt("upcomingLessons")} upcoming classes", 23f, Color.WHITE, true))
+        spotlightContent.addView(label("${stats.optInt("completedLessons")} completed · ${stats.optInt("students")} students taught", 11f, Color.rgb(223, 238, 229)))
         gap(spotlightContent, 13)
         spotlightContent.addView(label("OPEN MY CLASSES  →", 9f, forest, true).apply {
             background = rounded(gold, 30); setPadding(dp(13), dp(10), dp(13), dp(10))
@@ -1111,7 +1111,7 @@ class MainActivity : Activity() {
             info.addView(label(lesson.optString("studentName", "Student"), 14f, forest, true))
             info.addView(label(formatSlot(lesson.optString("startAt")), 10f, muted))
             row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(pill("$${lesson.optInt("duration")} MIN"))
+            row.addView(pill("${lesson.optInt("duration")} MIN"))
             lessonCard.addView(row)
             if (lesson.optString("topic").isNotBlank()) { gap(lessonCard, 8); lessonCard.addView(label(lesson.optString("topic"), 11f, muted)) }
             b.addView(lessonCard)
@@ -1357,7 +1357,7 @@ class MainActivity : Activity() {
             listOf("Check your camera and microphone before class.", "Keep lesson notes and materials ready.", "Review your upcoming student bookings.").forEachIndexed { index, text ->
                 gap(b, 7)
                 b.addView(card(Color.WHITE).apply {
-                    addView(label("0$${index + 1}", 10f, teal, true))
+                    addView(label("0${index + 1}", 10f, teal, true))
                     gap(this, 5)
                     addView(label(text, 12f, forest))
                 })
@@ -1392,7 +1392,7 @@ class MainActivity : Activity() {
             val p = card(Color.WHITE)
             p.addView(label(pack.optString("teacherName"), 14f, forest, true))
             gap(p, 4)
-            p.addView(label("$${pack.optInt("remainingLessons")} of $${pack.optInt("totalLessons")} lessons remaining · $${pack.optInt("duration")} min", 11f, teal, true))
+            p.addView(label("${pack.optInt("remainingLessons")} of ${pack.optInt("totalLessons")} lessons remaining · ${pack.optInt("duration")} min", 11f, teal, true))
             b.addView(p)
         }
         gap(b, 17)
@@ -1827,8 +1827,7 @@ class MainActivity : Activity() {
         api("POST", "schedule/block", JSONObject().put("startAt", startAt).put("endAt", endAt).put("reason", reason)) { data, status ->
             if (status in 200..299) {
                 Toast.makeText(this, "Unavailable time added.", Toast.LENGTH_SHORT).show()
-                loadDashboard()
-                screen = "schedule"
+                loadDashboard("schedule")
             } else {
                 errorText = if (data?.optString("error") == "clash") "This time overlaps an existing lesson." else "Unavailable time could not be saved."
                 render()
@@ -2002,7 +2001,7 @@ class MainActivity : Activity() {
             "test_question" -> screen = "test_setup"
             "results", "teachers" -> screen = "path"
             "teacher" -> screen = "teachers"
-            "packages", "wallet", "classes", "learn", "profile" -> screen = "dashboard"
+            "packages", "wallet", "messages", "schedule", "classes", "learn", "profile" -> screen = "dashboard"
             "payment_web" -> screen = "wallet"
             else -> screen = "welcome"
         }
